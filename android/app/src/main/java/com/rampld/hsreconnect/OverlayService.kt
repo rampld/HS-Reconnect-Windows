@@ -142,7 +142,7 @@ class OverlayService : Service() {
             scaleDetector.onTouchEvent(ev)
             if (scaleDetector.isInProgress || ev.pointerCount > 1) {
                 wasScaling = true
-                return@OnTouchListener true
+                return@setOnTouchListener true
             }
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
