@@ -9,6 +9,9 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.net.VpnService
 import android.os.*
 import android.provider.Settings
@@ -213,7 +216,7 @@ class OverlayService : Service() {
                         if (!wasScaling && !isLocked) {
                             val dx = (ev.rawX - touchX).toInt()
                             val dy = (ev.rawY - touchY).toInt()
-                            if (moved || kotlin.math.abs(dx) > 4 || kotlin.math.abs(dy) > 4) {
+                            if (moved || kotlin.math.abs(dx) > 14 || kotlin.math.abs(dy) > 14) {
                                 moved = true
                                 isDragging = true
                                 params.x = initX + dx
@@ -306,7 +309,7 @@ class OverlayService : Service() {
                     if (!isLocked) {
                         val dx = (ev.rawX - touchX).toInt()
                         val dy = (ev.rawY - touchY).toInt()
-                        if (moved || kotlin.math.abs(dx) > 4 || kotlin.math.abs(dy) > 4) {
+                        if (moved || kotlin.math.abs(dx) > 14 || kotlin.math.abs(dy) > 14) {
                             moved = true
                             vpnDotParams.x = initX + dx
                             vpnDotParams.y = initY + dy
@@ -330,9 +333,91 @@ class OverlayService : Service() {
         }
     }
 
+    private fun animateDotPress() {
+        vpnDotView.animate().cancel()
+        vpnDotView.animate()
+            .scaleX(0.74f)
+            .scaleY(0.74f)
+            .setDuration(75L)
+            .withEndAction {
+                vpnDotView.animate()
+                    .scaleX(1.10f)
+                    .scaleY(1.10f)
+                    .setDuration(90L)
+                    .withEndAction {
+                        vpnDotView.animate()
+                            .scaleX(1.0f)
+                            .scaleY(1.0f)
+                            .setDuration(75L)
+                            .start()
+                    }
+                    .start()
+            }
+            .start()
+    }
+
+    private fun playDuckQuack() {
+        Thread {
+            var track: AudioTrack? = null
+            try {
+                val sampleRate = 22050
+                val durationSec = 0.24
+                val numSamples = (sampleRate * durationSec).toInt()
+                val pcm = ShortArray(numSamples)
+
+                for (i in 0 until numSamples) {
+                    val t = i.toDouble() / sampleRate
+                    val progress = i.toDouble() / numSamples
+                    val env = when {
+                        progress < 0.08 -> progress / 0.08
+                        progress < 0.75 -> 1.0 - 0.25 * ((progress - 0.08) / 0.67)
+                        else -> 0.75 * (1.0 - (progress - 0.75) / 0.25)
+                    }
+                    val f0 = 430.0 - 170.0 * progress * progress
+                    val phase = 2.0 * Math.PI * f0 * t
+                    val rawWave = (
+                        0.55 * kotlin.math.sin(phase) +
+                        0.45 * kotlin.math.sin(2.0 * phase + 0.4) +
+                        0.35 * kotlin.math.sin(3.0 * phase + 0.9) +
+                        0.20 * kotlin.math.sin(4.0 * phase)
+                    )
+                    val rasp = 0.82 + 0.18 * kotlin.math.sin(2.0 * Math.PI * 48.0 * t)
+                    val sample = (rawWave * env * rasp * 18000.0).toInt().coerceIn(-32767, 32767)
+                    pcm[i] = sample.toShort()
+                }
+
+                val attrs = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                val format = AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_16_BIT)
+                    .setSampleRate(sampleRate)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build()
+
+                track = AudioTrack.Builder()
+                    .setAudioAttributes(attrs)
+                    .setAudioFormat(format)
+                    .setBufferSizeInBytes(pcm.size * 2)
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .build()
+
+                track.write(pcm, 0, pcm.size)
+                track.play()
+                Thread.sleep(280)
+            } catch (_: Exception) {
+            } finally {
+                try { track?.stop() } catch (_: Exception) {}
+                try { track?.release() } catch (_: Exception) {}
+            }
+        }.start()
+    }
+
     private fun onVpnDotClicked() {
-        if (ReconnectVpnService.isVpnActive) {
-            Toast.makeText(this, if (isRu) "Реконнектор работает (VPN активен)" else "Reconnector is active", Toast.LENGTH_SHORT).show()
+        animateDotPress()
+        if (lastDotGreen == true || ReconnectVpnService.isVpnActive) {
+            playDuckQuack()
             return
         }
 
