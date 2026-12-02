@@ -1,55 +1,98 @@
-name: Build and Release
-on:
-  push:
-    paths:
-      - 'VERSION'
-      - 'android/**'
-      - '.github/workflows/build.yml'
-  workflow_dispatch:
-
-permissions:
-  contents: write
-
-jobs:
-  build-android:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Read Version and Patch Files
-        id: ver
-        run: |
-          VER=$(tr -d ' \r\n' < VERSION)
-          echo "version=$VER" >> $GITHUB_OUTPUT
-          sed -i "s/private val appVersion = \".*\"/private val appVersion = \"$VER\"/" android/app/src/main/java/com/rampld/hsreconnect/MainActivity.kt
-          sed -i "s/versionName = \".*\"/versionName = \"$VER\"/" android/app/build.gradle.kts
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: 8.7
-
       - name: Write Widget XML and Manifest
         working-directory: android
         run: |
-          mkdir -p app/src/main/res/layout app/src/main/res/xml
-          echo "PExpbmVhckxheW91dCB4bWxuczphbmRyb2lkPSJodHRwOi8vc2NoZW1hcy5hbmRyb2lkLmNvbS9hcGsvcmVzL2FuZHJvaWQiCiAgICBhbmRyb2lkOmlkPSJAK2lkL3dpZGdldF9yb290IgogICAgYW5kcm9pZDpsYXlvdXRfd2lkdGg9Im1hdGNoX3BhcmVudCIKICAgIGFuZHJvaWQ6bGF5b3V0X2hlaWdodD0ibWF0Y2hfcGFyZW50IgogICAgYW5kcm9pZDpvcmllbnRhdGlvbj0idmVydGljYWwiCiAgICBhbmRyb2lkOmdyYXZpdHk9ImNlbnRlciIKICAgIGFuZHJvaWQ6YmFja2dyb3VuZD0iIzFFMUUxRSIKICAgIGFuZHJvaWQ6cGFkZGluZz0iOHBiIj4KICAgIDxUZXh0VmlldwogICAgICAgIGFuZHJvaWQ6bGF5b3V0X3dpZHRoPSJ3cmFwX2NvbnRlbnQiCiAgICAgICAgYW5kcm9pZDpsYXlvdXRfaGVpZ2h0PSJ3cmFwX2NvbnRlbnQiCiAgICAgICAgYW5kcm9pZDp0ZXh0PSJIUyBSZWNvbm5lY3QiCiAgICAgICAgYW5kcm9pZDp0ZXh0Q29sb3I9IiNGNUU2QzgiCiAgICAgICAgYW5kcm9pZDp0ZXh0U2l6ZT0iMTNzcCIKICAgICAgICBhbmRyb2lkOnRleHRTdHlsZT0iYm9sZCIgLz4KICAgIDxUZXh0VmlldwogICAgICAgIGFuZHJvaWQ6aWQ9IkAraWQvd2lkZ2V0X3N0YXR1cyIKICAgICAgICBhbmRyb2lkOmxheW91dF93aWR0aD0id3JhcF9jb250ZW50IgogICAgICAgIGFuZHJvaWQ6bGF5b3V0X2hlaWdodD0id3JhcF9jb250ZW50IgogICAgICAgIGFuZHJvaWQ6dGV4dD0i4peLIE9GRiIKICAgICAgICBhbmRyb2lkOnRleHRDb2xvcj0iIzlFOUU5RSIKICAgICAgICBhbmRyb2lkOnRleHRTaXplPSIxMnNwIgogICAgICAgIGFuZHJvaWQ6dGV4dFN0eWxlPSJib2xkIgogICAgICAgIGFuZHJvaWQ6cGFkZGluZ1RvcD0iMmRwIiAvPgo8L0xpbmVhckxheW91dD4K" | base64 -d > app/src/main/res/layout/widget_hs.xml
-          echo "PGFwcHdpZGdldC1wcm92aWRlciB4bWxuczphbmRyb2lkPSJodHRwOi8vc2NoZW1hcy5hbmRyb2lkLmNvbS9hcGsvcmVzL2FuZHJvaWQiCiAgICBhbmRyb2lkOm1pbldpZHRoPSIxMTBkpiIKICAgIGFuZHJvaWQ6bWluSGVpZ2h0PSI0MGRwIgogICAgYW5kcm9pZDp1cGRhdGVQZXJpb2RNaWxsaXM9IjAiCiAgICBhbmRyb2lkOmluaXRpYWxMYXlvdXQ9IkBsYXlvdXQvd2lkZ2V0X2hzIgogICAgYW5kcm9pZDpyZXNpemVNb2RlPSJob3Jpem9udGFsfHZlcnRpY2FsIiAvPgo=" | base64 -d > app/src/main/res/xml/hs_widget_info.xml
-          echo "PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz4KPG1hbmlmZXN0IHhtbG5zOmFuZHJvaWQ9Imh0dHA6Ly9zY2hlbWFzLmFuZHJvaWQuY29tL2Fway9yZXMvYW5kcm9pZCIgeG1sbnM6dG9vbHM9Imh0dHA6Ly9zY2hlbWFzLmFuZHJvaWQuY29tL3Rvb2xzIj4KICAgIDx1c2VzLXBlcm1pc3Npb24gYW5kcm9pZDpuYW1lPSJhbmRyb2lkLnBlcm1pc3Npb24uSU5URVJORVQiIC8+CiAgICA8dXNlcy1wZXJtaXNzaW9uIGFuZHJvaWQ6bmFtZT0iYW5kcm9pZC5wZXJtaXNzaW9uLlNZU1RFTV9BTEVSVF9XSU5ET1ciIC8+CiAgICA8dXNlcy1wZXJtaXNzaW9uIGFuZHJvaWQ6bmFtZT0iYW5kcm9pZC5wZXJtaXNzaW9uLkZPUkVHUk9VTkRfU0VSVklDRSIgLz4KICAgIDx1c2VzLXBlcm1pc3Npb24gYW5kcm9pZDpuYW1lPSJhbmRyb2lkLnBlcm1pc3Npb24uRk9SRUdST1VORF9TRVJWSUNFX1NQRUNJQUxfVVNFIiAvPgogICAgPHVzZXMtcGVybWlzc2lvbiBhbmRyb2lkOm5hbWU9ImFuZHJvaWQucGVybWlzc2lvbi5QT1NUX05PVElGSUNBVElPTlMiIC8+CiAgICA8dXNlcy1wZXJtaXNzaW9uIGFuZHJvaWQ6bmFtZT0iYW5kcm9pZC5wZXJtaXNzaW9uLlJFUVVFU1RfSU5TVEFMTF9QQUNLQUdFUyIgLz4KICAgIDx1c2VzLXBlcm1pc3Npb24gYW5kcm9pZDpuYW1lPSJhbmRyb2lkLnBlcm1pc3Npb24uUkVDRUlWRV9CT09UX0NPTVBMRVRFRCIgLz4KICAgIDx1c2VzLXBlcm1pc3Npb24gYW5kcm9pZDpuYW1lPSJhbmRyb2lkLnBlcm1pc3Npb24uUEFDS0FHRV9VU0FHRV9TVEFUUyIgdG9vbHM6aWdub3JlPSJQcm90ZWN0ZWRQZXJtaXNzaW9ucyIgLz4KICAgIDxhcHBsaWNhdGlvbiBhbmRyb2lkOmxhYmVsPSJIUyBSZWNvbm5lY3QiIGFuZHJvaWQ6dGhlbWU9IkBhbmRyb2lkOnN0eWxlL1RoZW1lLk1hdGVyaWFsLk5vQWN0aW9uQmFyIj4KICAgICAgICA8YWN0aXZpdHkgYW5kcm9pZDpuYW1lPSIuTWFpbkFjdGl2aXR5IiBhbmRyb2lkOmV4cG9ydGVkPSJ0cnVlIj4KICAgICAgICAgICAgPGludGVudC1maWx0ZXI+CiAgICAgICAgICAgICAgICA8YWN0aW9uIGFuZHJvaWQ6bmFtZT0iYW5kcm9pZC5pbnRlbnQuY2F0ZWdvcnkuTUFJTiIgLz4KICAgICAgICAgICAgICAgIDxhY3Rpb24gYW5kcm9pZDpuYW1lPSJhbmRyb2lkLmludGVudC5hY3Rpb24uTUFJTiIgLz4KICAgICAgICAgICAgICAgIDxjYXRlZ29yeSBhbmRyb2lkOm5hbWU9ImFuZHJvaWQuaW50ZW50LmNhdGVnb3J5LkxBVU5DSEVSIiAvPgogICAgICAgICAgICA8L2ludGVudC1maWx0ZXI+CiAgICAgICAgPC9hY3Rpdml0eT4KICAgICAgICA8c2VydmljZSBhbmRyb2lkOm5hbWU9Ii5PdmVybGF5U2VydmljZSIgYW5kcm9pZDpleHBvcnRlZD0iZmFsc2UiIGFuZHJvaWQ6Zm9yZWdyb3VuZFNlcnZpY2VUeXBlPSJzcGVjaWFsVXNlIj4KICAgICAgICAgICAgPHByb3BlcnR5IGFuZHJvaWQ6bmFtZT0iYW5kcm9pZC5hcHAuUFJPUEVSVFlfU1BFQ0lBTF9VU0VfRkdTX1NVQlRZUEUiIGFuZHJvaWQ6dmFsdWU9IkdhbWUgZmxvYXRpbmcgb3ZlcmxheSBidXR0b24iIC8+CiAgICAgICAgPC9zZXJ2aWNlPgogICAgICAgIDxzZXJ2aWNlIGFuZHJvaWQ6bmFtZT0iLlJlY29ubmVjdFZwblNlcnZpY2UiIGFuZHJvaWQ6ZXhwb3J0ZWQ9ImZhbHNlIiBhbmRyb2lkOnBlcm1pc3Npb249ImFuZHJvaWQucGVybWlzc2lvbi5CSU5EX1ZQTl9TRVJWSUNFIj4KICAgICAgICAgICAgPGludGVudC1maWx0ZXI+CiAgICAgICAgICAgICAgICA8YWN0aW9uIGFuZHJvaWQ6bmFtZT0iYW5kcm9pZC5uZXQuVnBuU2VydmljZSIgLz4KICAgICAgICAgICAgPC9pbnRlbnQtZmlsdGVyPgogICAgICAgIDwvc2VydmljZT4KICAgICAgICA8c2VydmljZSBhbmRyb2lkOm5hbWU9Ii5Ic1RpbGVTZXJ2aWNlIiBhbmRyb2lkOmxhYmVsPSJIUyBSZWNvbm5lY3QiIGFuZHJvaWQ6aWNvbj0iQGFuZHJvaWQ6ZHJhd2FibGUvaWNfcG9wdXBfc3luYyIgYW5kcm9pZDpwZXJtaXNzaW9uPSJhbmRyb2lkLnBlcm1pc3Npb24uQklORF9RVUlDS19TRVRUSU5HU19USUxFIiBhbmRyb2lkOmV4cG9ydGVkPSJ0cnVlIj4KICAgICAgICAgICAgPGludGVudC1maWx0ZXI+CiAgICAgICAgICAgICAgICA8YWN0aW9uIGFuZHJvaWQ6bmFtZT0iYW5kcm9pZC5zZXJ2aWNlLnF1aWNrc2V0dGluZ3MuYWN0aW9uLlFTX1RJTEUiIC8+CiAgICAgICAgICAgIDwvaW50ZW50LWZpbHRlcj4KICAgICAgICA8L3NlcnZpY2U+CiAgICAgICAgPHJlY2VpdmVyIGFuZHJvaWQ6bmFtZT0iLkJvb3RSZWNlaXZlciIgYW5kcm9pZDpleHBvcnRlZD0idHJ1ZSI+CiAgICAgICAgICAgIDxpbnRlbnQtZmlsdGVyPgogICAgICAgICAgICAgICAgPGFjdGlvbiBhbmRyb2lkOm5hbWU9ImFuZHJvaWQuaW50ZW50LmFjdGlvbi5CT09UX0NPTVBMRVRFRCIgLz4KICAgICAgICAgICAgPC9pbnRlbnQtZmlsdGVyPgogICAgICAgIDwvcmVjZWl2ZXI+CiAgICAgICAgPHJlY2VpdmVyIGFuZHJvaWQ6bmFtZT0iLkhzQXBwV2lkZ2V0IiBhbmRyb2lkOmxhYmVsPSJIUyBSZWNvbm5lY3QiIGFuZHJvaWQ6ZXhwb3J0ZWQ9InRydWUiPgogICAgICAgICAgICA8aW50ZW50LWZpbHRlcj4KICAgICAgICAgICAgICAgIDxhY3Rpb24gYW5kcm9pZDpuYW1lPSJhbmRyb2lkLmFwcHdpZGdldC5hY3Rpb24uQVBQV0lER0VUX1VQREFURSIgLz4KICAgICAgICAgICAgPC9pbnRlbnQtZmlsdGVyPgogICAgICAgICAgICA8bWV0YS1kYXRhIGFuZHJvaWQ6bmFtZT0iYW5kcm9pZC5hcHB3aWRnZXQucHJvdmlkZXIiIGFuZHJvaWQ6cmVzb3VyY2U9IkB4bWwvaHNfd2lkZ2V0X2luZm8iIC8+CiAgICAgICAgPC9yZWNlaXZlcj4KICAgIDwvYXBwbGljYXRpb24+CjwvbWFuaWZlc3Q+" | base64 -d > app/src/main/AndroidManifest.xml
+          python3 -c '
+          import os
+          c = chr(58)
+          os.makedirs("app/src/main/res/layout", exist_ok=True)
+          os.makedirs("app/src/main/res/xml", exist_ok=True)
 
-      - name: Build APK
-        working-directory: android
-        run: |
-          gradle assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/HS_Reconnect_Android.apk
+          w_layout = """<?xml version="1.0" encoding="utf-8"?>
+          <LinearLayout XNS="XHTTP//://android.com"
+              XAid="@+id/widget_root"
+              XAlayout_width="match_parent"
+              XAlayout_height="match_parent"
+              XAorientation="vertical"
+              XAgravity="center"
+              XAbackground="#1E1E1E"
+              XApadding="8dp">
+              <TextView
+                  XAlayout_width="wrap_content"
+                  XAlayout_height="wrap_content"
+                  XAtext="HS Reconnect"
+                  XAtextColor="#F5E6C8"
+                  XAtextSize="13sp"
+                  XAtextStyle="bold" />
+              <TextView
+                  XAid="@+id/widget_status"
+                  XAlayout_width="wrap_content"
+                  XAlayout_height="wrap_content"
+                  XAtext="OFF"
+                  XAtextColor="#9E9E9E"
+                  XAtextSize="12sp"
+                  XAtextStyle="bold"
+                  XApaddingTop="2dp" />
+          </LinearLayout>
+          """
+          w_layout = w_layout.replace("XNS", "xmlns" + c + "android").replace("XHTTP", "http" + c).replace("XA", "android" + c)
+          open("app/src/main/res/layout/widget_hs.xml", "w").write(w_layout.lstrip())
 
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.ver.outputs.version }}
-          name: HS Reconnect ${{ steps.ver.outputs.version }}
-          files: android/app/build/outputs/apk/debug/HS_Reconnect_Android.apk
+          w_info = """<?xml version="1.0" encoding="utf-8"?>
+          <appwidget-provider XNS="XHTTP//://android.com"
+              XAminWidth="110dp"
+              XAminHeight="40dp"
+              XAupdatePeriodMillis="0"
+              XAinitialLayout="@layout/widget_hs"
+              XAresizeMode="horizontal|vertical" />
+          """
+          w_info = w_info.replace("XNS", "xmlns" + c + "android").replace("XHTTP", "http" + c).replace("XA", "android" + c)
+          open("app/src/main/res/xml/hs_widget_info.xml", "w").write(w_info.lstrip())
+
+          manifest = """<?xml version="1.0" encoding="utf-8"?>
+          <manifest XNS="XHTTP//://android.com" XTOOLS="XHTTP//://android.com">
+              <uses-permission XAname="android.permission.INTERNET" />
+              <uses-permission XAname="android.permission.SYSTEM_ALERT_WINDOW" />
+              <uses-permission XAname="android.permission.FOREGROUND_SERVICE" />
+              <uses-permission XAname="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+              <uses-permission XAname="android.permission.POST_NOTIFICATIONS" />
+              <uses-permission XAname="android.permission.REQUEST_INSTALL_PACKAGES" />
+              <uses-permission XAname="android.permission.RECEIVE_BOOT_COMPLETED" />
+              <uses-permission XAname="android.permission.PACKAGE_USAGE_STATS" XTignore="ProtectedPermissions" />
+              <application XAlabel="HS Reconnect" XAtheme="XRESstyle/Theme.Material.NoActionBar">
+                  <activity XAname=".MainActivity" XAexported="true">
+                      <intent-filter>
+                          <action XAname="android.intent.action.MAIN" />
+                          <category XAname="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+                  <service XAname=".OverlayService" XAexported="false" XAforegroundServiceType="specialUse">
+                      <property XAname="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" XAvalue="Game floating overlay button" />
+                  </service>
+                  <service XAname=".ReconnectVpnService" XAexported="false" XApermission="android.permission.BIND_VPN_SERVICE">
+                      <intent-filter>
+                          <action XAname="android.net.VpnService" />
+                      </intent-filter>
+                  </service>
+                  <service XAname=".HsTileService" XAlabel="HS Reconnect" XAicon="XRESdrawable/ic_popup_sync" XApermission="android.permission.BIND_QUICK_SETTINGS_TILE" XAexported="true">
+                      <intent-filter>
+                          <action XAname="android.service.quicksettings.action.QS_TILE" />
+                      </intent-filter>
+                  </service>
+                  <receiver XAname=".BootReceiver" XAexported="true">
+                      <intent-filter>
+                          <action XAname="android.intent.action.BOOT_COMPLETED" />
+                      </intent-filter>
+                  </receiver>
+                  <receiver XAname=".HsAppWidget" XAlabel="HS Reconnect" XAexported="true">
+                      <intent-filter>
+                          <action XAname="android.appwidget.action.APPWIDGET_UPDATE" />
+                      </intent-filter>
+                      <meta-data XAname="android.appwidget.provider" XAresource="@xml/hs_widget_info" />
+                  </receiver>
+              </application>
+          </manifest>
+          """
+          manifest = manifest.replace("XNS", "xmlns" + c + "android").replace("XTOOLS", "xmlns" + c + "tools")
+          manifest = manifest.replace("XHTTP", "http" + c).replace("XA", "android" + c).replace("XT", "tools" + c).replace("XRES", "@android" + c)
+          open("app/src/main/AndroidManifest.xml", "w").write(manifest.lstrip())
+          '
