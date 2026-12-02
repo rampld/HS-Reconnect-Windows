@@ -294,5 +294,7 @@ class ReconnectVpnService : VpnService() {
         vpnInterface = null
     }
 
+    override fun onRevoke() { stopVpn(); stopSelf(); super.onRevoke() }
+
     override fun onDestroy() { stopVpn(); super.onDestroy() }
 }
