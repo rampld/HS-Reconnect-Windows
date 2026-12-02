@@ -1,14 +1,19 @@
-﻿package com.rampld.hsreconnect
+package com.rampld.hsreconnect
 
 import android.app.*
-import android.content.Intent
+import android.app.usage.UsageStatsManager
+import android.content.*
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.os.*
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.view.*
 import android.widget.LinearLayout
 import android.widget.TextView
+import java.util.Locale
 
 class OverlayService : Service() {
     private lateinit var wm: WindowManager
@@ -18,6 +23,19 @@ class OverlayService : Service() {
     private var isLocked = false
     private var isBusy = false
     private val handler = Handler(Looper.getMainLooper())
+    private var waveStep = -3
+    private var menuLoadedTime = 0L
+
+    private val isRu: Boolean
+        get() = Locale.getDefault().language.lowercase() in listOf("ru", "uk", "be", "kk")
+
+    private val concedeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == "com.rampld.hsreconnect.CONCEDE_DETECTED" && !isBusy) {
+                showConcedeEasterEgg()
+            }
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -26,12 +44,17 @@ class OverlayService : Service() {
         startForegroundNotif()
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
 
+        val filter = IntentFilter("com.rampld.hsreconnect.CONCEDE_DETECTED")
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(concedeReceiver, filter, RECEIVER_NOT_EXPORTED)
+        else registerReceiver(concedeReceiver, filter)
+
         val prefs = getSharedPreferences("hs_ov", MODE_PRIVATE)
         isLocked = prefs.getBoolean("locked", false)
 
         rootView = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(Color.parseColor("#E01E1E1E"))
+            visibility = View.GONE
         }
 
         btnText = TextView(this).apply {
@@ -104,11 +127,71 @@ class OverlayService : Service() {
         }
 
         wm.addView(rootView, params)
+        handler.post(visibilityCheckRunnable)
+        handler.post(continuousWaveRunnable)
+    }
+    private fun renderWaveText(word: String, step: Int) {
+        val span = SpannableString(word)
+        val baseColor = Color.parseColor("#F5E6C8")
+        val glowColors = intArrayOf(
+            Color.parseColor("#FFE89E"),
+            Color.parseColor("#FFF8DC"),
+            Color.parseColor("#FFFFFF"),
+            Color.parseColor("#FFF8DC"),
+            Color.parseColor("#FFE89E")
+        )
+        for (i in word.indices) {
+            val dist = kotlin.math.abs(i - step)
+            val color = if (dist < glowColors.size) glowColors[dist] else baseColor
+            span.setSpan(ForegroundColorSpan(color), i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        btnText.text = span
+    }
+
+    private val continuousWaveRunnable = object : Runnable {
+        override fun run() {
+            val word = "RECONNECT"
+            if (!isBusy && rootView.visibility == View.VISIBLE) {
+                renderWaveText(word, waveStep)
+                waveStep++
+                if (waveStep > word.length + 3) waveStep = -3
+            }
+            handler.postDelayed(this, 65)
+        }
+    }
+
+    private val visibilityCheckRunnable = object : Runnable {
+        override fun run() {
+            val hsActive = isHearthstoneForeground()
+            val menuReady = ReconnectVpnService.isMenuReady
+            if (hsActive && menuReady) {
+                if (menuLoadedTime == 0L) menuLoadedTime = System.currentTimeMillis()
+                if (System.currentTimeMillis() - menuLoadedTime >= 3500L) {
+                    if (rootView.visibility != View.VISIBLE) rootView.visibility = View.VISIBLE
+                }
+            } else {
+                if (!hsActive) menuLoadedTime = 0L
+                if (rootView.visibility == View.VISIBLE) rootView.visibility = View.GONE
+            }
+            handler.postDelayed(this, 400)
+        }
+    }
+
+    private fun isHearthstoneForeground(): Boolean {
+        val usm = getSystemService(USAGE_STATS_SERVICE) as? UsageStatsManager ?: return ReconnectVpnService.isHsTrafficActive()
+        val now = System.currentTimeMillis()
+        val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - 10_000, now)
+        if (!stats.isNullOrEmpty()) {
+            val top = stats.maxByOrNull { it.lastTimeUsed }
+            if (top != null) return top.packageName == "com.blizzard.wtcg.hearthstone"
+        }
+        return ReconnectVpnService.isHsTrafficActive()
     }
 
     private fun triggerReconnect() {
         isBusy = true
         btnText.text = "RESETTING..."
+        btnText.setTextColor(Color.WHITE)
         btnText.setBackgroundColor(Color.parseColor("#C95B00"))
         startService(Intent(this, ReconnectVpnService::class.java).setAction("RESET"))
         handler.postDelayed({
@@ -116,21 +199,35 @@ class OverlayService : Service() {
             btnText.setBackgroundColor(Color.parseColor("#1E7E34"))
             handler.postDelayed({
                 btnText.text = "RECONNECT"
+                btnText.setTextColor(Color.parseColor("#F5E6C8"))
                 btnText.setBackgroundColor(Color.parseColor("#2B2B2B"))
                 isBusy = false
-            }, 1000)
-        }, 700)
+            }, 900)
+        }, 500)
+    }
+
+    private fun showConcedeEasterEgg() {
+        isBusy = true
+        btnText.text = if (isRu) "лох :)" else "loser :)"
+        btnText.setTextColor(Color.WHITE)
+        btnText.setBackgroundColor(Color.parseColor("#6F42C1"))
+        handler.postDelayed({
+            btnText.text = "RECONNECT"
+            btnText.setTextColor(Color.parseColor("#F5E6C8"))
+            btnText.setBackgroundColor(Color.parseColor("#2B2B2B"))
+            isBusy = false
+        }, 3000)
     }
 
     private fun startForegroundNotif() {
         val chId = "hs_ov_ch"
         if (Build.VERSION.SDK_INT >= 26) {
             val ch = NotificationChannel(chId, "HS Reconnect", NotificationManager.IMPORTANCE_LOW)
-            getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
+            getSystemService(NotificationManager.class).createNotificationChannel(ch)
         }
         val notif = Notification.Builder(this, chId)
             .setContentTitle("HS Reconnect")
-            .setContentText("Оверлей активен")
+            .setContentText("Overlay active")
             .setSmallIcon(android.R.drawable.ic_popup_sync)
             .build()
         startForeground(1, notif)
@@ -138,6 +235,8 @@ class OverlayService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        try { unregisterReceiver(concedeReceiver) } catch (_: Exception) {}
+        handler.removeCallbacksAndMessages(null)
         if (::rootView.isInitialized) wm.removeView(rootView)
     }
 }
