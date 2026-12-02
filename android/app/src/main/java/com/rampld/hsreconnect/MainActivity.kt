@@ -59,6 +59,7 @@ class MainActivity : Activity() {
             setTextColor(Color.LTGRAY)
             setPadding(32, 18, 32, 18)
             setOnClickListener {
+                getSharedPreferences("hs_ov", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
                 stopService(Intent(this@MainActivity, OverlayService::class.java))
                 startService(Intent(this@MainActivity, ReconnectVpnService::class.java).setAction("STOP"))
             }
@@ -95,6 +96,7 @@ class MainActivity : Activity() {
     }
 
     private fun launchServices() {
+        getSharedPreferences("hs_ov", MODE_PRIVATE).edit().putBoolean("enabled", true).apply()
         startService(Intent(this, ReconnectVpnService::class.java).setAction("START"))
         val ov = Intent(this, OverlayService::class.java)
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(ov) else startService(ov)
