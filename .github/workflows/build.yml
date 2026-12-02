@@ -1,61 +1,133 @@
-name: Build and Release
-on:
-  push:
-    paths:
-      - 'VERSION'
-      - 'android/**'
-      - '.github/workflows/build.yml'
-  workflow_dispatch:
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.request
 
-permissions:
-  contents: write
+REPO = "rampld/HS-reconnector"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+CONFIG_PATH = os.path.join(BASE_DIR, "config.py")
+DIST_DIR = os.path.join(BASE_DIR, "dist")
 
-jobs:
-  build-android:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
 
-      - name: Auto Bump Version and Patch Files
-        id: ver
-        run: |
-          CUR=$(tr -d ' \r\n' < VERSION)
-          CHANGED=$(git show --name-only --pretty="" HEAD)
-          if echo "$CHANGED" | grep -qx "VERSION"; then
-            NEW_VER="$CUR"
-          else
-            PREFIX=$(echo "$CUR" | cut -d. -f1,2)
-            PATCH=$(echo "$CUR" | cut -d. -f3)
-            NEW_VER="$PREFIX.$((PATCH + 1))"
-            echo "$NEW_VER" > VERSION
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@://github.com"
-            git add VERSION
-            git commit -m "Bump version to $NEW_VER [skip ci]"
-            git push
-          fi
-          echo "version=$NEW_VER" >> $GITHUB_OUTPUT
-          sed -i "s/private val appVersion = \".*\"/private val appVersion = \"$NEW_VER\"/" android/app/src/main/java/com/rampld/hsreconnect/MainActivity.kt
-          sed -i "s/versionName = \".*\"/versionName = \"$NEW_VER\"/" android/app/build.gradle.kts
+def bump_version() -> str:
+    with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+        content = f.read()
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
+    match = re.search(r'APP_VERSION\s*=\s*["\'](\d+)\.(\d+)\.(\d+)["\']', content)
+    if not match:
+        raise RuntimeError("Не найдена строка APP_VERSION = 'X.Y.Z' в config.py")
 
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: 8.7
+    major, minor, patch = int(match.group(1)), int(match.group(2)), int(match.group(3))
+    new_version = f"{major}.{minor}.{patch + 1}"
 
-      - name: Build APK
-        working-directory: android
-        run: |
-          gradle assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/HS_Reconnect_Android.apk
+    new_content = re.sub(
+        r'APP_VERSION\s*=\s*["\']\d+\.\d+\.\d+["\']',
+        f'APP_VERSION = "{new_version}"',
+        content,
+        count=1,
+    )
+    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+        f.write(new_content)
 
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.ver.outputs.version }}
-          name: HS Reconnect ${{ steps.ver.outputs.version }}
-          files: android/app/build/outputs/apk/debug/HS_Reconnect_Android.apk
+    print(f"[1/4] Версия обновлена: {major}.{minor}.{patch} -> {new_version}")
+    return new_version
+
+
+def build_executables():
+    print("[2/4] Сборка overlay.exe и HS_Reconnect_Windows.exe...")
+    if os.path.exists(DIST_DIR):
+        shutil.rmtree(DIST_DIR)
+
+    pyinstaller = [sys.executable, "-m", "PyInstaller"]
+
+    # Сборка самого оверлея (overlay.exe)
+    subprocess.run(
+        pyinstaller + [
+            "--noconfirm",
+            "--onefile",
+            "--windowed",
+            "--name", "overlay",
+            os.path.join(BASE_DIR, "overlay.py"),
+        ],
+        cwd=BASE_DIR,
+        check=True,
+    )
+
+    # Сборка установщика (HS_Reconnect_Windows.exe)
+    installer_script = os.path.join(BASE_DIR, "installer.py")
+    if not os.path.exists(installer_script):
+        installer_script = os.path.join(BASE_DIR, "setup.py")
+
+    subprocess.run(
+        pyinstaller + [
+            "--noconfirm",
+            "--onefile",
+            "--windowed",
+            "--uac-admin",
+            "--name", "HS_Reconnect_Windows",
+            "--add-data", f"{os.path.join(DIST_DIR, 'overlay.exe')};.",
+            installer_script,
+        ],
+        cwd=BASE_DIR,
+        check=True,
+    )
+
+
+def update_github_version_file(version: str):
+    print(f"[3/4] Обновляем файл VERSION на GitHub до {version} (запустит сборку Android)...")
+    with tempfile.TemporaryDirectory() as tmpdir:
+        subprocess.run(
+            ["gh", "repo", "clone", REPO, tmpdir, "--", "--depth", "1"],
+            check=True,
+        )
+        ver_file = os.path.join(tmpdir, "VERSION")
+        with open(ver_file, "w", encoding="utf-8", newline="\n") as f:
+            f.write(f"{version}\n")
+
+        subprocess.run(["git", "add", "VERSION"], cwd=tmpdir, check=True)
+        res = subprocess.run(
+            ["git", "commit", "-m", f"Release {version}"],
+            cwd=tmpdir,
+            capture_output=True,
+            text=True,
+        )
+        if res.returncode == 0:
+            subprocess.run(["git", "push"], cwd=tmpdir, check=True)
+
+
+def publish_release(version: str):
+    print(f"[4/4] Публикация релиза {version} и загрузка файлов из dist...")
+    overlay_exe = os.path.join(DIST_DIR, "overlay.exe")
+    windows_exe = os.path.join(DIST_DIR, "HS_Reconnect_Windows.exe")
+
+    subprocess.run(
+        [
+            "gh", "release", "create", version,
+            "--repo", REPO,
+            "--title", f"HS Reconnect {version}",
+            "--notes", f"Release {version}",
+        ],
+        check=False,
+    )
+
+    subprocess.run(
+        [
+            "gh", "release", "upload", version,
+            windows_exe,
+            overlay_exe,
+            "--repo", REPO,
+            "--clobber",
+        ],
+        check=True,
+    )
+    print(f"\nГотово! Релиз {version} опубликован, файлы из dist загружены на GitHub.")
+
+
+if __name__ == "__main__":
+    ver = bump_version()
+    build_executables()
+    update_github_version_file(ver)
+    publish_release(ver)
