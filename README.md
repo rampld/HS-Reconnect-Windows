@@ -8,7 +8,7 @@
 
 Лёгкий и быстрый оверлей для мгновенного переподключения (реконнекта) к матчу в **Hearthstone** без закрытия игры и разрыва соединения с Battle.net. **Идеально подходит для Полей сражений (Battlegrounds)** — позволяет моментально пропускать долгие анимации боя и получать максимум времени на ход в таверне.
 
-* 📦 **Страница релиза со всеми файлами:** **[Перейти в Releases (v1.0.0)](https://github.com/rampld/HS-reconnector/releases/tag/1.0.0)**
+* 📦 **Страница релиза со всеми файлами:** **[Перейти в Releases](https://github.com/rampld/HS-reconnector/releases/latest)**
 * 💻 **Windows (ПК):** скачайте **`HS_Reconnect_Windows.exe`** со **[страницы релиза](https://github.com/rampld/HS-reconnector/releases/latest)**
 * 📱 **Android (Телефон / Эмулятор):** скачайте **`HS_Reconnect_Android.apk`** со **[страницы релиза](https://github.com/rampld/HS-reconnector/releases/latest)**
 
@@ -44,7 +44,7 @@
 
 A lightweight and fast overlay utility for instant match reconnection in **Hearthstone** without closing the game or disconnecting from Battle.net. **Perfect for Battlegrounds** — skip long combat animations instantly and maximize your tavern turn timer.
 
-* 📦 **Release Page (All Downloads):** **[Open Releases (v1.0.0)](https://github.com/rampld/HS-reconnector/releases/tag/1.0.0)**
+* 📦 **Release Page (All Downloads):** **[Open Releases](https://github.com/rampld/HS-reconnector/releases/latest)**
 * 💻 **Windows (PC):** download **`HS_Reconnect_Windows.exe`** from the **[Releases page](https://github.com/rampld/HS-reconnector/releases/latest)**
 * 📱 **Android (Phone / Emulator):** download **`HS_Reconnect_Android.apk`** from the **[Releases page](https://github.com/rampld/HS-reconnector/releases/latest)**
 
