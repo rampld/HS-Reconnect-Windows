@@ -1,19 +1,35 @@
-﻿package com.rampld.hsreconnect
+package com.rampld.hsreconnect
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.app.DownloadManager
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
 import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.provider.Settings
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.Locale
 
 class MainActivity : Activity() {
+    private val appVersion = "1.0.2"
+    private val githubRepo = "rampld" + "/" + "HS-reconnector"
+
+    private val isRu: Boolean
+        get() = Locale.getDefault().language.lowercase() in listOf("ru", "uk", "be", "kk")
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -29,22 +45,25 @@ class MainActivity : Activity() {
         }
 
         val title = TextView(this).apply {
-            text = "HS Reconnect"
-            textSize = 26f
+            text = "HS Reconnect v$appVersion"
+            textSize = 24f
             setTextColor(Color.parseColor("#F5E6C8"))
             gravity = Gravity.CENTER
         }
 
         val hint = TextView(this).apply {
-            text = "1. Разрешите показ поверх окон\n2. Подтвердите локальный VPN\n3. Запустите Hearthstone"
+            text = if (isRu)
+                "1. Разрешите показ поверх окон\n2. Подтвердите локальный VPN\n3. Запустите Hearthstone"
+            else
+                "1. Allow display over other apps\n2. Confirm local VPN\n3. Launch Hearthstone"
             textSize = 15f
             setTextColor(Color.parseColor("#CCCCCC"))
             gravity = Gravity.CENTER
-            setPadding(0, 24, 0, 48)
+            setPadding(0, 20, 0, 40)
         }
 
         val startBtn = Button(this).apply {
-            text = "ЗАПУСТИТЬ ОВЕРЛЕЙ"
+            text = if (isRu) "ЗАПУСТИТЬ ОВЕРЛЕЙ" else "START OVERLAY"
             textSize = 16f
             setBackgroundColor(Color.parseColor("#C95B00"))
             setTextColor(Color.WHITE)
@@ -52,8 +71,17 @@ class MainActivity : Activity() {
             setOnClickListener { checkPermissionsAndStart() }
         }
 
+        val updateBtn = Button(this).apply {
+            text = if (isRu) "ПРОВЕРИТЬ ОБНОВЛЕНИЯ" else "CHECK FOR UPDATES"
+            textSize = 14f
+            setBackgroundColor(Color.parseColor("#2B4C7E"))
+            setTextColor(Color.WHITE)
+            setPadding(32, 18, 32, 18)
+            setOnClickListener { checkForUpdates(silent = false) }
+        }
+
         val stopBtn = Button(this).apply {
-            text = "ОСТАНОВИТЬ"
+            text = if (isRu) "ОСТАНОВИТЬ" else "STOP"
             textSize = 14f
             setBackgroundColor(Color.parseColor("#333333"))
             setTextColor(Color.LTGRAY)
@@ -68,31 +96,118 @@ class MainActivity : Activity() {
         root.addView(title)
         root.addView(hint)
         root.addView(startBtn)
-        val space = TextView(this).apply { height = 24 }
-        root.addView(space)
+        root.addView(TextView(this).apply { height = 20 })
+        root.addView(updateBtn)
+        root.addView(TextView(this).apply { height = 20 })
         root.addView(stopBtn)
         setContentView(root)
+
+        checkForUpdates(silent = true)
+    }
+    private fun parseVersion(tag: String): List<Int> {
+        return tag.trim().removePrefix("v").removePrefix("V").split(".")
+            .map { it.filter { ch -> ch.isDigit() }.toIntOrNull() ?: 0 }
+    }
+
+    private fun isNewer(remote: String, local: String): Boolean {
+        val r = parseVersion(remote); val l = parseVersion(local)
+        for (i in 0 until maxOf(r.size, l.size)) {
+            val rv = r.getOrElse(i) { 0 }; val lv = l.getOrElse(i) { 0 }
+            if (rv != lv) return rv > lv
+        }
+        return false
+    }
+
+    private fun checkForUpdates(silent: Boolean) {
+        Thread {
+            try {
+                val url = URL("https://github.com" + "/" + githubRepo + "/releases/latest")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = true
+                    connectTimeout = 10000
+                    readTimeout = 10000
+                    setRequestProperty("User-Agent", "Mozilla/5.0")
+                }
+                conn.responseCode
+                val finalUrl = conn.url.toString()
+                conn.disconnect()
+
+                val latestTag = finalUrl.substringAfter("/releases/tag/", "").trim('/')
+                if (latestTag.isEmpty()) return@Thread
+
+                if (!isNewer(latestTag, appVersion)) {
+                    if (!silent) runOnUiThread {
+                        val msg = if (isRu) "Установлена актуальная версия ($appVersion)" else "Latest version installed ($appVersion)"
+                        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                    }
+                    return@Thread
+                }
+
+                runOnUiThread {
+                    AlertDialog.Builder(this)
+                        .setTitle(if (isRu) "Доступно обновление $latestTag" else "Update available $latestTag")
+                        .setMessage(if (isRu) "Скачать и установить новую версию сейчас?" else "Download and install the new version now?")
+                        .setPositiveButton(if (isRu) "Да" else "Yes") { _, _ -> downloadAndInstallApk(latestTag) }
+                        .setNegativeButton(if (isRu) "Позже" else "Later", null)
+                        .show()
+                }
+            } catch (e: Exception) {
+                if (!silent) runOnUiThread {
+                    val msg = if (isRu) "Ошибка проверки: ${e.message}" else "Check failed: ${e.message}"
+                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun downloadAndInstallApk(tag: String) {
+        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            Toast.makeText(this, if (isRu) "Разрешите установку из этого источника и нажмите снова" else "Allow install from this source and try again", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        val apkUrl = "https://github.com" + "/" + githubRepo + "/releases/download/$tag/HS_Reconnect.apk"
+        val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        val req = DownloadManager.Request(Uri.parse(apkUrl))
+            .setTitle("HS Reconnect $tag")
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "HS_Reconnect_$tag.apk")
+
+        val downloadId = dm.enqueue(req)
+        Toast.makeText(this, if (isRu) "Загрузка началась (см. шторку)..." else "Downloading in notification bar...", Toast.LENGTH_SHORT).show()
+
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                val id = intent?.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1) ?: -1
+                if (id == downloadId) {
+                    try { unregisterReceiver(this) } catch (_: Exception) {}
+                    val uri = dm.getUriForDownloadedFile(downloadId) ?: return
+                    val install = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, "application/vnd.android.package-archive")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(install)
+                }
+            }
+        }
+        val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, filter, RECEIVER_EXPORTED)
+        else registerReceiver(receiver, filter)
     }
 
     private fun checkPermissionsAndStart() {
         if (!Settings.canDrawOverlays(this)) {
-            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
-            startActivityForResult(intent, 102)
+            startActivityForResult(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")), 102)
             return
         }
         val vpnIntent = VpnService.prepare(this)
-        if (vpnIntent != null) {
-            startActivityForResult(vpnIntent, 103)
-        } else {
-            launchServices()
-        }
+        if (vpnIntent != null) startActivityForResult(vpnIntent, 103) else launchServices()
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 102 || requestCode == 103) {
-            checkPermissionsAndStart()
-        }
+        if (requestCode == 102 || requestCode == 103) checkPermissionsAndStart()
     }
 
     private fun launchServices() {
