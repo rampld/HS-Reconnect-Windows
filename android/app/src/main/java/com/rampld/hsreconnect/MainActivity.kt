@@ -2,6 +2,7 @@ package com.rampld.hsreconnect
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.AppOpsManager
 import android.app.DownloadManager
 import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
@@ -15,6 +16,7 @@ import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Process
 import android.provider.Settings
 import android.view.Gravity
 import android.widget.Button
@@ -26,7 +28,7 @@ import java.net.URL
 import java.util.Locale
 
 class MainActivity : Activity() {
-    private val appVersion = "1.0.0"
+    private val appVersion = "1.0.2"
     private val githubRepo = "rampld" + "/" + "HS-reconnector"
 
     private val isRu: Boolean
@@ -55,9 +57,9 @@ class MainActivity : Activity() {
 
         val hint = TextView(this).apply {
             text = if (isRu)
-                "1. Разрешите показ поверх окон\n2. Подтвердите локальный VPN\n3. Запустите Hearthstone"
+                "1. Разрешите показ поверх окон\n2. Разрешите доступ к данным об использовании\n3. Подтвердите локальный VPN и запустите игру"
             else
-                "1. Allow display over other apps\n2. Confirm local VPN\n3. Launch Hearthstone"
+                "1. Allow display over other apps\n2. Allow usage data access\n3. Confirm local VPN and launch Hearthstone"
             textSize = 15f
             setTextColor(Color.parseColor("#CCCCCC"))
             gravity = Gravity.CENTER
@@ -117,6 +119,17 @@ class MainActivity : Activity() {
 
         checkForUpdates(silent = true)
     }
+    private fun hasUsageStatsPermission(): Boolean {
+        val appOps = getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return false
+        val mode = if (Build.VERSION.SDK_INT >= 29) {
+            appOps.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), packageName)
+        } else {
+            @Suppress("DEPRECATION")
+            appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), packageName)
+        }
+        return mode == AppOpsManager.MODE_ALLOWED
+    }
+
     private fun pinWidgetToHome() {
         if (Build.VERSION.SDK_INT >= 26) {
             val mgr = getSystemService(AppWidgetManager::class.java)
@@ -230,13 +243,22 @@ class MainActivity : Activity() {
             startActivityForResult(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")), 102)
             return
         }
+        if (!hasUsageStatsPermission()) {
+            Toast.makeText(
+                this,
+                if (isRu) "Включите доступ к данным об использовании для HS Reconnect" else "Enable usage access for HS Reconnect",
+                Toast.LENGTH_LONG
+            ).show()
+            startActivityForResult(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS), 104)
+            return
+        }
         val vpnIntent = VpnService.prepare(this)
         if (vpnIntent != null) startActivityForResult(vpnIntent, 103) else launchServices()
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 102 || requestCode == 103) checkPermissionsAndStart()
+        if (requestCode == 102 || requestCode == 103 || requestCode == 104) checkPermissionsAndStart()
     }
 
     private fun launchServices() {
