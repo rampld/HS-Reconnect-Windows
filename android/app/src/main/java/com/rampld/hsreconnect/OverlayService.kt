@@ -10,6 +10,7 @@ import android.os.*
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
+import android.util.DisplayMetrics
 import android.view.*
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -20,8 +21,10 @@ class OverlayService : Service() {
     private lateinit var rootView: LinearLayout
     private lateinit var btnText: TextView
     private lateinit var lockBtn: TextView
+    private lateinit var params: WindowManager.LayoutParams
     private var isLocked = false
     private var isBusy = false
+    private var uiScale = 1.0f
     private val handler = Handler(Looper.getMainLooper())
     private var waveStep = -3
     private var menuLoadedTime = 0L
@@ -50,6 +53,7 @@ class OverlayService : Service() {
 
         val prefs = getSharedPreferences("hs_ov", MODE_PRIVATE)
         isLocked = prefs.getBoolean("locked", false)
+        uiScale = prefs.getFloat("scale", 1.0f)
 
         rootView = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -59,19 +63,15 @@ class OverlayService : Service() {
 
         btnText = TextView(this).apply {
             text = "RECONNECT"
-            textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.parseColor("#F5E6C8"))
             setBackgroundColor(Color.parseColor("#2B2B2B"))
-            setPadding(26, 14, 26, 14)
         }
 
         lockBtn = TextView(this).apply {
             text = if (isLocked) "🔒" else "🔓"
-            textSize = 13f
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.parseColor(if (isLocked) "#1E7E34" else "#C95B00"))
-            setPadding(16, 14, 16, 14)
             setOnClickListener {
                 isLocked = !isLocked
                 text = if (isLocked) "🔒" else "🔓"
@@ -80,11 +80,12 @@ class OverlayService : Service() {
             }
         }
 
+        applyScale(uiScale)
         rootView.addView(btnText)
         rootView.addView(lockBtn)
 
         val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
-        val params = WindowManager.LayoutParams(
+        params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             type,
@@ -92,32 +93,58 @@ class OverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = prefs.getInt("x", 120)
-            y = prefs.getInt("y", 120)
         }
 
-        var initX = 0; var initY = 0; var touchX = 0f; var touchY = 0f; var moved = false
-        btnText.setOnTouchListener { _, ev ->
-            when (ev.action) {
+        if (prefs.contains("x") && prefs.contains("y")) {
+            params.x = prefs.getInt("x", 100)
+            params.y = prefs.getInt("y", 100)
+        } else {
+            setDefaultGoldPosition()
+        }
+
+        val scaleDetector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScale(detector: ScaleGestureDetector): Boolean {
+                if (isLocked) return false
+                uiScale = (uiScale * detector.scaleFactor).coerceIn(0.6f, 2.5f)
+                applyScale(uiScale)
+                wm.updateViewLayout(rootView, params)
+                prefs.edit().putFloat("scale", uiScale).apply()
+                return true
+            }
+        })
+
+        var initX = 0; var initY = 0; var touchX = 0f; var touchY = 0f
+        var moved = false; var wasScaling = false
+
+        val touchListener = View.OnTouchListener { _, ev ->
+            scaleDetector.onTouchEvent(ev)
+            if (scaleDetector.isInProgress || ev.pointerCount > 1) {
+                wasScaling = true
+                return@OnTouchListener true
+            }
+            when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     initX = params.x; initY = params.y
-                    touchX = ev.rawX; touchY = ev.rawY; moved = false
+                    touchX = ev.rawX; touchY = ev.rawY
+                    moved = false; wasScaling = false
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val dx = (ev.rawX - touchX).toInt()
-                    val dy = (ev.rawY - touchY).toInt()
-                    if (!isLocked && (kotlin.math.abs(dx) > 6 || kotlin.math.abs(dy) > 6)) {
-                        moved = true
-                        params.x = initX + dx; params.y = initY + dy
-                        wm.updateViewLayout(rootView, params)
+                    if (!wasScaling && !isLocked) {
+                        val dx = (ev.rawX - touchX).toInt()
+                        val dy = (ev.rawY - touchY).toInt()
+                        if (kotlin.math.abs(dx) > 6 || kotlin.math.abs(dy) > 6) {
+                            moved = true
+                            params.x = initX + dx; params.y = initY + dy
+                            wm.updateViewLayout(rootView, params)
+                        }
                     }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
                     if (moved) {
                         prefs.edit().putInt("x", params.x).putInt("y", params.y).apply()
-                    } else if (!isBusy) {
+                    } else if (!wasScaling && !isBusy) {
                         triggerReconnect()
                     }
                     true
@@ -126,9 +153,29 @@ class OverlayService : Service() {
             }
         }
 
+        btnText.setOnTouchListener(touchListener)
         wm.addView(rootView, params)
         handler.post(visibilityCheckRunnable)
         handler.post(continuousWaveRunnable)
+    }
+
+    private fun applyScale(s: Float) {
+        btnText.textSize = 13f * s
+        btnText.setPadding((24 * s).toInt(), (12 * s).toInt(), (24 * s).toInt(), (12 * s).toInt())
+        lockBtn.textSize = 13f * s
+        lockBtn.setPadding((15 * s).toInt(), (12 * s).toInt(), (15 * s).toInt(), (12 * s).toInt())
+    }
+
+    private fun setDefaultGoldPosition() {
+        val dm = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        wm.defaultDisplay.getRealMetrics(dm)
+        val screenW = maxOf(dm.widthPixels, dm.heightPixels)
+        val screenH = minOf(dm.widthPixels, dm.heightPixels)
+        rootView.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        val ovH = rootView.measuredHeight.takeIf { it > 0 } ?: 64
+        params.x = screenW - (screenH * 0.184f).toInt()
+        params.y = screenH - (screenH * 0.044f).toInt() - ovH
     }
     private fun renderWaveText(word: String, step: Int) {
         val span = SpannableString(word)
@@ -225,12 +272,11 @@ class OverlayService : Service() {
             val ch = NotificationChannel(chId, "HS Reconnect", NotificationManager.IMPORTANCE_LOW)
             getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
         }
-    val notif = Notification.Builder(this, chId)
+        val notif = Notification.Builder(this, chId)
             .setContentTitle("HS Reconnect")
             .setContentText("Overlay active")
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .build()
-
         startForeground(1, notif)
     }
 
