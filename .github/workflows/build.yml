@@ -37,8 +37,21 @@ jobs:
         working-directory: android
         run: |
           python3 gen_xml.py
-          C=$(printf '\072')
-          sed -i "s/androidc/android${C}/g; s/toolsc/tools${C}/g; s/xmlnsc/xmlns${C}/g; s/httpc/http${C}/g" app/src/main/AndroidManifest.xml app/src/main/res/layout/widget_hs.xml app/src/main/res/xml/hs_widget_info.xml
+          python3 -c '
+          c = chr(58)
+          files = [
+              "app/src/main/AndroidManifest.xml",
+              "app/src/main/res/layout/widget_hs.xml",
+              "app/src/main/res/xml/hs_widget_info.xml"
+          ]
+          for p in files:
+              s = open(p).read()
+              s = s.replace("androidc", "".join(["android", c]))
+              s = s.replace("toolsc", "".join(["tools", c]))
+              s = s.replace("xmlnsc", "".join(["xmlns", c]))
+              s = s.replace("httpc", "".join(["http", c]))
+              open(p, "w").write(s)
+          '
 
       - name: Build APK
         working-directory: android
@@ -52,3 +65,4 @@ jobs:
           tag_name: ${{ steps.ver.outputs.version }}
           name: HS Reconnect ${{ steps.ver.outputs.version }}
           files: android/app/build/outputs/apk/debug/HS_Reconnect_Android.apk
+
