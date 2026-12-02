@@ -29,7 +29,7 @@ import java.net.URL
 import java.util.Locale
 
 class MainActivity : Activity() {
-    private val appVersion = "1.0.3"
+    private val appVersion = "1.0.1"
     private val githubRepo = "rampld" + "/" + "HS-reconnector"
     private val hsPackage = "com.blizzard.wtcg.hearthstone"
 
@@ -59,13 +59,9 @@ class MainActivity : Activity() {
 
         val hint = TextView(this).apply {
             text = if (isRu)
-                "1. Разрешите показ поверх окон
-2. Подтвердите локальный VPN
-3. Запустите Hearthstone"
+                "1. Разрешите показ поверх окон\n2. Подтвердите локальный VPN\n3. Запустите Hearthstone"
             else
-                "1. Allow display over other apps
-2. Confirm local VPN
-3. Launch Hearthstone"
+                "1. Allow display over other apps\n2. Confirm local VPN\n3. Launch Hearthstone"
             textSize = 15f
             setTextColor(Color.parseColor("#CCCCCC"))
             gravity = Gravity.CENTER
@@ -184,11 +180,9 @@ class MainActivity : Activity() {
 
         if (hsInstalled) {
             val msg = if (isRu)
-                "Кэш и память очищены ($freedMb МБ).
-Нажмите в открывшемся окне: Память -> Очистить кэш"
+                "Кэш и память очищены ($freedMb МБ).\nНажмите в открывшемся окне: Память -> Очистить кэш"
             else
-                "Cache & RAM cleaned ($freedMb MB).
-Tap Storage -> Clear cache in the opened screen"
+                "Cache & RAM cleaned ($freedMb MB).\nTap Storage -> Clear cache in the opened screen"
             Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
             try {
                 startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$hsPackage")))
