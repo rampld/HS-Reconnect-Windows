@@ -8,7 +8,10 @@ import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.VpnService
 import android.os.*
+import android.provider.Settings
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
@@ -30,6 +33,11 @@ class OverlayService : Service() {
     private lateinit var btnText: TextView
     private lateinit var lockBtn: TextView
     private lateinit var params: WindowManager.LayoutParams
+
+    private lateinit var vpnDotView: View
+    private lateinit var vpnDotParams: WindowManager.LayoutParams
+    private var lastDotGreen: Boolean? = null
+
     private var isLocked = false
     private var isPaused = false
     private var isBusy = false
@@ -49,7 +57,10 @@ class OverlayService : Service() {
         when (intent?.action) {
             "TOGGLE_PAUSE" -> {
                 isPaused = !isPaused
-                if (isPaused) rootView.visibility = View.GONE
+                if (isPaused) {
+                    rootView.visibility = View.GONE
+                    vpnDotView.visibility = View.GONE
+                }
                 startForegroundNotif()
             }
             "RESTART_ALL" -> {
@@ -58,7 +69,9 @@ class OverlayService : Service() {
                 lastForegroundPkg = ""
                 menuLoadedTime = 0L
                 rootView.visibility = View.GONE
-                startService(Intent(this, ReconnectVpnService::class.java).setAction("RESTART"))
+                vpnDotView.visibility = View.GONE
+                val vIntent = Intent(this, ReconnectVpnService::class.java).setAction("RESTART")
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(vIntent) else startService(vIntent)
                 startForegroundNotif()
             }
             "STOP_ALL" -> {
@@ -138,6 +151,36 @@ class OverlayService : Service() {
                 setBottomRightPosition()
             }
 
+            // Круглая кнопка-индикатор статуса VPN справа от значка друзей (левый нижний угол)
+            val density = resources.displayMetrics.density.takeIf { it > 0f } ?: 2.5f
+            val dotSize = (22 * density).toInt()
+            vpnDotView = View(this).apply {
+                visibility = View.GONE
+            }
+            updateVpnDotColor(ReconnectVpnService.isVpnActive)
+
+            vpnDotParams = WindowManager.LayoutParams(
+                dotSize,
+                dotSize,
+                type,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+            }
+
+            if (prefs.contains("dot_x") && prefs.contains("dot_y")) {
+                vpnDotParams.x = prefs.getInt("dot_x", 100)
+                vpnDotParams.y = prefs.getInt("dot_y", 100)
+                clampDotToScreen()
+            } else {
+                setFriendsRightDotPosition()
+            }
+
+            setupDotTouchListener(prefs)
+
             val scaleDetector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
                 override fun onScale(detector: ScaleGestureDetector): Boolean {
                     if (isLocked) return false
@@ -196,15 +239,125 @@ class OverlayService : Service() {
             }
 
             rootView.visibility = View.VISIBLE
+            vpnDotView.visibility = View.VISIBLE
             wm.addView(rootView, params)
+            wm.addView(vpnDotView, vpnDotParams)
+
             handler.postDelayed({
-                if (!ReconnectVpnService.isHsTrafficActive()) rootView.visibility = View.GONE
+                if (!ReconnectVpnService.isHsTrafficActive()) {
+                    rootView.visibility = View.GONE
+                    vpnDotView.visibility = View.GONE
+                }
             }, 1500)
             handler.postDelayed(visibilityCheckRunnable, 1600)
             handler.post(continuousWaveRunnable)
         } catch (e: Exception) {
             Toast.makeText(this, "Overlay error: ${e.message}", Toast.LENGTH_LONG).show()
             stopSelf()
+        }
+    }
+
+    private fun updateVpnDotColor(isGreen: Boolean) {
+        if (lastDotGreen == isGreen) return
+        lastDotGreen = isGreen
+        val density = resources.displayMetrics.density.takeIf { it > 0f } ?: 2.5f
+        val bg = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.parseColor(if (isGreen) "#00E676" else "#FF1744"))
+            setStroke((2 * density).toInt(), Color.parseColor("#FFFFFF"))
+        }
+        vpnDotView.background = bg
+    }
+
+    private fun setFriendsRightDotPosition() {
+        val dm = resources.displayMetrics
+        val screenW = maxOf(dm.widthPixels, dm.heightPixels)
+        val screenH = minOf(dm.widthPixels, dm.heightPixels)
+        val density = dm.density.takeIf { it > 0f } ?: 2.5f
+        val dotSize = vpnDotParams.width
+
+        vpnDotParams.x = (78 * density).toInt().coerceIn(10, (screenW - dotSize - 10).coerceAtLeast(10))
+        vpnDotParams.y = (screenH - dotSize - (18 * density).toInt()).coerceAtLeast(10)
+    }
+
+    private fun clampDotToScreen() {
+        val dm = resources.displayMetrics
+        val screenW = maxOf(dm.widthPixels, dm.heightPixels)
+        val screenH = minOf(dm.widthPixels, dm.heightPixels)
+        val w = vpnDotParams.width
+        val h = vpnDotParams.height
+        vpnDotParams.x = vpnDotParams.x.coerceIn(0, (screenW - w).coerceAtLeast(0))
+        vpnDotParams.y = vpnDotParams.y.coerceIn(0, (screenH - h).coerceAtLeast(0))
+    }
+
+    private fun setupDotTouchListener(prefs: SharedPreferences) {
+        var initX = 0; var initY = 0; var touchX = 0f; var touchY = 0f
+        var moved = false
+
+        vpnDotView.setOnTouchListener { _, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    initX = vpnDotParams.x; initY = vpnDotParams.y
+                    touchX = ev.rawX; touchY = ev.rawY
+                    moved = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!isLocked) {
+                        val dx = (ev.rawX - touchX).toInt()
+                        val dy = (ev.rawY - touchY).toInt()
+                        if (moved || kotlin.math.abs(dx) > 4 || kotlin.math.abs(dy) > 4) {
+                            moved = true
+                            vpnDotParams.x = initX + dx
+                            vpnDotParams.y = initY + dy
+                            wm.updateViewLayout(vpnDotView, vpnDotParams)
+                        }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (moved) {
+                        clampDotToScreen()
+                        wm.updateViewLayout(vpnDotView, vpnDotParams)
+                        prefs.edit().putInt("dot_x", vpnDotParams.x).putInt("dot_y", vpnDotParams.y).apply()
+                    } else if (ev.actionMasked == MotionEvent.ACTION_UP) {
+                        onVpnDotClicked()
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
+    private fun onVpnDotClicked() {
+        if (ReconnectVpnService.isVpnActive) {
+            Toast.makeText(this, if (isRu) "Реконнектор работает (VPN активен)" else "Reconnector is active", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val prep = try { VpnService.prepare(this) } catch (_: Exception) { null }
+        if (prep == null) {
+            try {
+                val vIntent = Intent(this, ReconnectVpnService::class.java).setAction("START")
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(vIntent) else startService(vIntent)
+                Toast.makeText(this, if (isRu) "Сторонний VPN отключён, реконнектор включён!" else "External VPN disconnected, reconnector restored!", Toast.LENGTH_SHORT).show()
+            } catch (_: Exception) {
+                openVpnSettingsFallback()
+            }
+        } else {
+            openVpnSettingsFallback()
+        }
+    }
+
+    private fun openVpnSettingsFallback() {
+        try {
+            val intent = Intent(Settings.ACTION_VPN_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+            Toast.makeText(this, if (isRu) "Отключите сторонний VPN и вернитесь в игру" else "Turn off external VPN and return to game", Toast.LENGTH_LONG).show()
+        } catch (_: Exception) {
+            val actIntent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(actIntent)
         }
     }
 
@@ -296,20 +449,40 @@ class OverlayService : Service() {
         override fun run() {
             if (isPaused) {
                 if (rootView.visibility == View.VISIBLE) rootView.visibility = View.GONE
+                if (vpnDotView.visibility == View.VISIBLE) vpnDotView.visibility = View.GONE
                 handler.postDelayed(this, 250)
                 return
             }
 
+            val vpnOk = ReconnectVpnService.isVpnActive
+            updateVpnDotColor(vpnOk)
+
             val enabled = getSharedPreferences("hs_ov", MODE_PRIVATE).getBoolean("enabled", false)
-            if (enabled && !ReconnectVpnService.isVpnActive) {
-                try { startService(Intent(this@OverlayService, ReconnectVpnService::class.java).setAction("START")) } catch (_: Exception) {}
+            if (enabled && !vpnOk) {
+                try {
+                    val vIntent = Intent(this@OverlayService, ReconnectVpnService::class.java).setAction("START")
+                    if (Build.VERSION.SDK_INT >= 26) startForegroundService(vIntent) else startService(vIntent)
+                } catch (_: Exception) {}
             }
 
             val inForeground = isHearthstoneInForeground()
             val hsActive = ReconnectVpnService.isHsTrafficActive()
             val menuReady = ReconnectVpnService.isMenuReady
 
-            if (inForeground && hsActive && menuReady) {
+            if (inForeground && enabled && !vpnOk) {
+                if (vpnDotView.visibility != View.VISIBLE) {
+                    clampDotToScreen()
+                    wm.updateViewLayout(vpnDotView, vpnDotParams)
+                    vpnDotView.visibility = View.VISIBLE
+                }
+                if (rootView.visibility == View.VISIBLE) {
+                    rootView.visibility = View.GONE
+                }
+                handler.postDelayed(this, 250)
+                return
+            }
+
+            if (inForeground && hsActive && menuReady && vpnOk) {
                 if (menuLoadedTime == 0L) menuLoadedTime = System.currentTimeMillis()
                 if (System.currentTimeMillis() - menuLoadedTime >= 3000L) {
                     if (rootView.visibility != View.VISIBLE) {
@@ -317,12 +490,16 @@ class OverlayService : Service() {
                         wm.updateViewLayout(rootView, params)
                         rootView.visibility = View.VISIBLE
                     }
+                    if (vpnDotView.visibility != View.VISIBLE) {
+                        clampDotToScreen()
+                        wm.updateViewLayout(vpnDotView, vpnDotParams)
+                        vpnDotView.visibility = View.VISIBLE
+                    }
                 }
             } else {
                 if (!inForeground) menuLoadedTime = 0L
-                if (rootView.visibility == View.VISIBLE) {
-                    rootView.visibility = View.GONE
-                }
+                if (rootView.visibility == View.VISIBLE) rootView.visibility = View.GONE
+                if (vpnDotView.visibility == View.VISIBLE) vpnDotView.visibility = View.GONE
             }
             handler.postDelayed(this, 250)
         }
@@ -385,7 +562,13 @@ class OverlayService : Service() {
 
         val notif = Notification.Builder(this, chId)
             .setContentTitle("HS Reconnect")
-            .setContentText(if (isPaused) (if (isRu) "На паузе" else "Paused") else (if (isRu) "Активен" else "Active"))
+            .setContentText(
+                when {
+                    isPaused -> if (isRu) "На паузе" else "Paused"
+                    !ReconnectVpnService.isVpnActive -> if (isRu) "Ожидает отключения стороннего VPN..." else "Waiting for external VPN to turn off..."
+                    else -> if (isRu) "Активен" else "Active"
+                }
+            )
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .addAction(Notification.Action.Builder(null, pauseText, pauseIntent).build())
             .addAction(Notification.Action.Builder(null, restartText, restartIntent).build())
@@ -405,6 +588,9 @@ class OverlayService : Service() {
         handler.removeCallbacksAndMessages(null)
         if (::rootView.isInitialized) {
             try { wm.removeView(rootView) } catch (_: Exception) {}
+        }
+        if (::vpnDotView.isInitialized) {
+            try { wm.removeView(vpnDotView) } catch (_: Exception) {}
         }
     }
 }
