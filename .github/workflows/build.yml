@@ -20,6 +20,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
+      - name: Fix XML namespaces
+        run: |
+          python3 -c '
+          p = "app/src/main/AndroidManifest.xml"
+          s = open(p).read()
+          s = s.replace("xmlnsandroid=", "xmlns:android=").replace("androidname=", "android:name=").replace("androidlabel=", "android:label=").replace("androidtheme=", "android:theme=").replace("androidexported=", "android:exported=").replace("androidforegroundServiceType=", "android:foregroundServiceType=").replace("androidvalue=", "android:value=").replace("androidpermission=", "android:permission=")
+          open(p, "w").write(s)
+          '
       - run: gradle assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
