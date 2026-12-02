@@ -16,13 +16,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Read Version
+      - name: Auto Bump Version and Patch Files
         id: ver
         run: |
-          VER=$(tr -d ' \r\n' < VERSION)
-          echo "version=$VER" >> $GITHUB_OUTPUT
-          sed -i "s/private val appVersion = \".*\"/private val appVersion = \"$VER\"/" android/app/src/main/java/com/rampld/hsreconnect/MainActivity.kt
-          sed -i "s/versionName = \".*\"/versionName = \"$VER\"/" android/app/build.gradle.kts
+          CUR=$(tr -d ' \r\n' < VERSION)
+          CHANGED=$(git show --name-only --pretty="" HEAD)
+          if echo "$CHANGED" | grep -qx "VERSION"; then
+            NEW_VER="$CUR"
+          else
+            PREFIX=$(echo "$CUR" | cut -d. -f1,2)
+            PATCH=$(echo "$CUR" | cut -d. -f3)
+            NEW_VER="$PREFIX.$((PATCH + 1))"
+            echo "$NEW_VER" > VERSION
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@://github.com"
+            git add VERSION
+            git commit -m "Bump version to $NEW_VER [skip ci]"
+            git push
+          fi
+          echo "version=$NEW_VER" >> $GITHUB_OUTPUT
+          sed -i "s/private val appVersion = \".*\"/private val appVersion = \"$NEW_VER\"/" android/app/src/main/java/com/rampld/hsreconnect/MainActivity.kt
+          sed -i "s/versionName = \".*\"/versionName = \"$NEW_VER\"/" android/app/build.gradle.kts
 
       - uses: actions/setup-java@v4
         with:
