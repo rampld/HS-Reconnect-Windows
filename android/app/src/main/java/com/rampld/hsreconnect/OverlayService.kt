@@ -225,11 +225,12 @@ class OverlayService : Service() {
             val ch = NotificationChannel(chId, "HS Reconnect", NotificationManager.IMPORTANCE_LOW)
             getSystemService(NotificationManager.class).createNotificationChannel(ch)
         }
-        val notif = Notification.Builder(this, chId)
+    val notif = Notification.Builder(this, chId)
             .setContentTitle("HS Reconnect")
             .setContentText("Overlay active")
-            .setSmallIcon(android.R.drawable.ic_popup_sync)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
             .build()
+
         startForeground(1, notif)
     }
 
