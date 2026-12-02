@@ -414,9 +414,15 @@ class OverlayService : Service() {
         }.start()
     }
 
+    private var lastDotClickTime = 0L
+
     private fun onVpnDotClicked() {
+        val now = System.currentTimeMillis()
+        if (now - lastDotClickTime < 220L) return
+        lastDotClickTime = now
+
         animateDotPress()
-        if (lastDotGreen == true || ReconnectVpnService.isVpnActive) {
+        if (lastDotGreen != false) {
             playDuckQuack()
             return
         }
@@ -431,6 +437,9 @@ class OverlayService : Service() {
                 openVpnSettingsFallback()
             }
         } else {
+            openVpnSettingsFallback()
+        }
+    } else {
             openVpnSettingsFallback()
         }
     }
