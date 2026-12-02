@@ -21,6 +21,7 @@ import android.provider.Settings
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import java.io.File
@@ -128,7 +129,8 @@ class MainActivity : Activity() {
         root.addView(updateBtn)
         root.addView(TextView(this).apply { height = 20 })
         root.addView(stopBtn)
-        setContentView(root)
+        val scroll = ScrollView(this).apply { isFillViewport = true; setBackgroundColor(Color.parseColor("#181818")); addView(root) }
+        setContentView(scroll)
 
         checkForUpdates(silent = true)
     }
