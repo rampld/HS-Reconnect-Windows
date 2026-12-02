@@ -3,7 +3,9 @@ package com.rampld.hsreconnect
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.DownloadManager
+import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -71,6 +73,15 @@ class MainActivity : Activity() {
             setOnClickListener { checkPermissionsAndStart() }
         }
 
+        val widgetBtn = Button(this).apply {
+            text = if (isRu) "ДОБАВИТЬ ВИДЖЕТ НА ЭКРАН" else "ADD WIDGET TO HOME SCREEN"
+            textSize = 14f
+            setBackgroundColor(Color.parseColor("#2E6B4E"))
+            setTextColor(Color.WHITE)
+            setPadding(32, 18, 32, 18)
+            setOnClickListener { pinWidgetToHome() }
+        }
+
         val updateBtn = Button(this).apply {
             text = if (isRu) "ПРОВЕРИТЬ ОБНОВЛЕНИЯ" else "CHECK FOR UPDATES"
             textSize = 14f
@@ -97,6 +108,8 @@ class MainActivity : Activity() {
         root.addView(hint)
         root.addView(startBtn)
         root.addView(TextView(this).apply { height = 20 })
+        root.addView(widgetBtn)
+        root.addView(TextView(this).apply { height = 20 })
         root.addView(updateBtn)
         root.addView(TextView(this).apply { height = 20 })
         root.addView(stopBtn)
@@ -104,6 +117,22 @@ class MainActivity : Activity() {
 
         checkForUpdates(silent = true)
     }
+    private fun pinWidgetToHome() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val mgr = getSystemService(AppWidgetManager::class.java)
+            val provider = ComponentName(this, HsAppWidget::class.java)
+            if (mgr != null && mgr.isRequestPinAppWidgetSupported) {
+                mgr.requestPinAppWidget(provider, null, null)
+                return
+            }
+        }
+        val msg = if (isRu)
+            "Добавьте виджет вручную через меню рабочего стола (Виджеты -> HS Reconnect)"
+        else
+            "Add widget manually via Home Screen -> Widgets -> HS Reconnect"
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+    }
+
     private fun parseVersion(tag: String): List<Int> {
         return tag.trim().removePrefix("v").removePrefix("V").split(".")
             .map { it.filter { ch -> ch.isDigit() }.toIntOrNull() ?: 0 }
