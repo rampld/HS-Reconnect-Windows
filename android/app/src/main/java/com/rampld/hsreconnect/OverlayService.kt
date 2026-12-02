@@ -199,7 +199,11 @@ class OverlayService : Service() {
         val screenH = minOf(dm.widthPixels, dm.heightPixels)
         rootView.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         val ovH = rootView.measuredHeight.takeIf { it > 0 } ?: 64
-        params.x = screenW - (screenH * 0.184f).toInt()
+
+        val gameW = minOf(screenW.toFloat(), screenH * (16f / 9f))
+        val gameRight = (screenW + gameW) / 2f
+
+        params.x = (gameRight - (screenH * 0.184f)).toInt()
         params.y = screenH - (screenH * 0.044f).toInt() - ovH
     }
     private fun renderWaveText(word: String, step: Int) {
