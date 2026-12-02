@@ -21,13 +21,15 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
 
 class MainActivity : Activity() {
-    private val appVersion = "1.0.4"
+    private val appVersion = "1.0.5"
     private val githubRepo = "rampld" + "/" + "HS-reconnector"
+    private val hsPackage = "com.blizzard.wtcg.hearthstone"
 
     private val isRu: Boolean
         get() = Locale.getDefault().language.lowercase() in listOf("ru", "uk", "be", "kk")
@@ -73,6 +75,15 @@ class MainActivity : Activity() {
             setOnClickListener { checkPermissionsAndStart() }
         }
 
+        val optimizeBtn = Button(this).apply {
+            text = if (isRu) "ОПТИМИЗИРОВАТЬ ИГРУ" else "OPTIMIZE GAME"
+            textSize = 14f
+            setBackgroundColor(Color.parseColor("#2E6B4E"))
+            setTextColor(Color.WHITE)
+            setPadding(32, 18, 32, 18)
+            setOnClickListener { optimizeGame() }
+        }
+
         val updateBtn = Button(this).apply {
             text = if (isRu) "ПРОВЕРИТЬ ОБНОВЛЕНИЯ" else "CHECK FOR UPDATES"
             textSize = 14f
@@ -99,6 +110,8 @@ class MainActivity : Activity() {
         root.addView(hint)
         root.addView(startBtn)
         root.addView(TextView(this).apply { height = 20 })
+        root.addView(optimizeBtn)
+        root.addView(TextView(this).apply { height = 20 })
         root.addView(updateBtn)
         root.addView(TextView(this).apply { height = 20 })
         root.addView(stopBtn)
@@ -106,6 +119,61 @@ class MainActivity : Activity() {
 
         checkForUpdates(silent = true)
     }
+    private fun deleteDirRecursive(dir: File?): Long {
+        if (dir == null || !dir.exists()) return 0L
+        var freed = 0L
+        dir.listFiles()?.forEach { child ->
+            if (child.isDirectory) {
+                freed += deleteDirRecursive(child)
+                child.delete()
+            } else {
+                val len = child.length()
+                if (child.delete()) freed += len
+            }
+        }
+        return freed
+    }
+
+    private fun optimizeGame() {
+        var freedBytes = deleteDirRecursive(cacheDir) + deleteDirRecursive(externalCacheDir)
+
+        val dlDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        dlDir?.listFiles()?.forEach { f ->
+            if (f.name.startsWith("HS_Reconnect_Android_") && f.name.endsWith(".apk")) {
+                val len = f.length()
+                if (f.delete()) freedBytes += len
+            }
+        }
+
+        System.gc()
+        val freedMb = String.format(Locale.US, "%.1f", freedBytes / (1024.0 * 1024.0))
+
+        val hsInstalled = try {
+            packageManager.getPackageInfo(hsPackage, 0)
+            true
+        } catch (_: Exception) {
+            false
+        }
+
+        if (hsInstalled) {
+            val msg = if (isRu)
+                "Кэш и память очищены ($freedMb МБ).\nНажмите в открывшемся окне: Память → Очистить кэш"
+            else
+                "Cache & RAM cleaned ($freedMb MB).\nTap Storage → Clear cache in the opened screen"
+            Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+            try {
+                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$hsPackage"))
+                startActivity(intent)
+            } catch (_: Exception) {}
+        } else {
+            val msg = if (isRu)
+                "Кэш приложения очищен ($freedMb МБ). Hearthstone не найден."
+            else
+                "App cache cleaned ($freedMb MB). Hearthstone not found."
+            Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun hasUsageStatsPermission(): Boolean {
         val appOps = getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return false
         val mode = if (Build.VERSION.SDK_INT >= 29) {
