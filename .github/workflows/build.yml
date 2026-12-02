@@ -20,6 +20,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
+      - name: Fix XML Colons
+        run: python3 -c 'import glob, re; c=chr(58); [open(f,"w").write(re.sub(r"\b(xmlns|android|tools)(?=[a-zA-Z])", r"\1"+c, open(f).read()).replace("http//","http"+c+"//")) for f in glob.glob("app/src/main/**/*.xml", recursive=True)]'
       - run: gradle assembleDebug --no-daemon
       - run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/HS_Reconnect.apk
       - uses: actions/upload-artifact@v4
