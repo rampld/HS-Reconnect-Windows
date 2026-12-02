@@ -238,7 +238,7 @@ class OverlayService : Service() {
     private fun isHearthstoneInForeground(): Boolean {
         val usm = getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return true
         val now = System.currentTimeMillis()
-        val events = usm.queryEvents(now - 30_000L, now)
+        val events = usm.queryEvents(now - 86_400_000L, now)
         val event = UsageEvents.Event()
         var foundAny = false
         while (events.hasNextEvent()) {
