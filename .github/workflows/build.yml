@@ -33,15 +33,17 @@ jobs:
         with:
           gradle-version: 8.7
 
-      - name: Build APK
+      - name: Build and Sign APK
         working-directory: android
         run: |
-          gradle assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/HS_Reconnect_Android.apk
+          gradle assembleRelease --no-daemon
+          keytool -genkeypair -v -keystore release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias hskey -storepass hsreconnect123 -keypass hsreconnect123 -dname "CN=HSReconnect,O=Rampld,C=RU"
+          APKSIGNER=$(find $ANDROID_HOME/build-tools -name "apksigner" | sort -V | tail -n 1)
+          $APKSIGNER sign --ks release.jks --ks-key-alias hskey --ks-pass pass:hsreconnect123 --key-pass pass:hsreconnect123 --out app/build/outputs/apk/release/HS_Reconnect_Android.apk app/build/outputs/apk/release/app-release-unsigned.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.version }}
           name: HS Reconnect ${{ steps.ver.outputs.version }}
-          files: android/app/build/outputs/apk/debug/HS_Reconnect_Android.apk
+          files: android/app/build/outputs/apk/release/HS_Reconnect_Android.apk
