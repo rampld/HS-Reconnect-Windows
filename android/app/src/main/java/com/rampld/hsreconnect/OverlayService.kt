@@ -488,6 +488,8 @@ class OverlayService : Service() {
             startActivity(actIntent)
         }
 
+    }
+
     private fun applyScale(s: Float) {
         btnText.textSize = 13f * s
         btnText.setPadding((24 * s).toInt(), (12 * s).toInt(), (24 * s).toInt(), (12 * s).toInt())
