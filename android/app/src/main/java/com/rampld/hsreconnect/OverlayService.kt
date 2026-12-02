@@ -124,8 +124,9 @@ class OverlayService : Service() {
         if (prefs.contains("x") && prefs.contains("y")) {
             params.x = prefs.getInt("x", 100)
             params.y = prefs.getInt("y", 100)
+            clampToScreen()
         } else {
-            setDefaultGoldPosition()
+            setBottomRightPosition()
         }
 
         val scaleDetector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
@@ -191,20 +192,34 @@ class OverlayService : Service() {
         lockBtn.setPadding((15 * s).toInt(), (12 * s).toInt(), (15 * s).toInt(), (12 * s).toInt())
     }
 
-    private fun setDefaultGoldPosition() {
+    private fun setBottomRightPosition() {
         val dm = DisplayMetrics()
         @Suppress("DEPRECATION")
         wm.defaultDisplay.getRealMetrics(dm)
         val screenW = maxOf(dm.widthPixels, dm.heightPixels)
         val screenH = minOf(dm.widthPixels, dm.heightPixels)
+        val density = dm.density.takeIf { it > 0f } ?: 2.5f
+
         rootView.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-        val ovH = rootView.measuredHeight.takeIf { it > 0 } ?: 64
+        val ovW = rootView.measuredWidth.takeIf { it > 0 } ?: (160 * density).toInt()
+        val ovH = rootView.measuredHeight.takeIf { it > 0 } ?: (42 * density).toInt()
 
-        val gameW = minOf(screenW.toFloat(), screenH * (16f / 9f))
-        val gameRight = (screenW + gameW) / 2f
+        val marginRight = (24 * density).toInt()
+        val marginBottom = (22 * density).toInt()
 
-        params.x = (gameRight - (screenH * 0.184f)).toInt()
-        params.y = screenH - (screenH * 0.044f).toInt() - ovH
+        params.x = (screenW - ovW - marginRight).coerceAtLeast(10)
+        params.y = (screenH - ovH - marginBottom).coerceAtLeast(10)
+    }
+
+    private fun clampToScreen() {
+        val dm = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        wm.defaultDisplay.getRealMetrics(dm)
+        val screenW = maxOf(dm.widthPixels, dm.heightPixels)
+        val screenH = minOf(dm.widthPixels, dm.heightPixels)
+        if (params.x < 0 || params.x > screenW - 80 || params.y < 0 || params.y > screenH - 40) {
+            setBottomRightPosition()
+        }
     }
     private fun renderWaveText(word: String, step: Int) {
         val span = SpannableString(word)
@@ -248,7 +263,11 @@ class OverlayService : Service() {
             if (hsActive && menuReady) {
                 if (menuLoadedTime == 0L) menuLoadedTime = System.currentTimeMillis()
                 if (System.currentTimeMillis() - menuLoadedTime >= 3500L) {
-                    if (rootView.visibility != View.VISIBLE) rootView.visibility = View.VISIBLE
+                    if (rootView.visibility != View.VISIBLE) {
+                        clampToScreen()
+                        wm.updateViewLayout(rootView, params)
+                        rootView.visibility = View.VISIBLE
+                    }
                 }
             } else {
                 menuLoadedTime = 0L
