@@ -2,7 +2,7 @@
 
 Лёгкий и умный оверлей для мгновенного переподключения (реконнекта) к матчу в **Hearthstone** (Поля сражений / Стандарт) без закрытия игры и разрыва соединения с Battle.net.
 
-📥 **[Скачать последнюю версию (HS_Reconnect_Setup.exe)]([Скачать последнюю версию]([https://github.com](https://github.com/rampld/HS-reconnector/releases/latest)))**
+📥 **[Скачать последнюю версию (HS_Reconnect_Setup.exe)]([https://github.com](https://github.com/rampld/HS-reconnector/releases/latest))**
 
 ---
 
@@ -19,7 +19,7 @@
 
 ## 🚀 Установка и запуск
 
-1. Скачайте **[HS_Reconnect_Setup.exe]([sha256:88f3520fb16a4f055618201d8d0e08fafc0b109c6e02f3042d06cbbe0f4e2852](https://github.com/rampld/HS-reconnector/releases/latest))** *(файл `overlay.exe` в релизах нужен только для встроенного автообновления, скачивать его вручную не требуется)*.
+1. Скачайте **[HS_Reconnect_Setup.exe]([https://github.com](https://github.com/rampld/HS-reconnector/releases/latest))** *(файл `overlay.exe` в релизах нужен только для встроенного автообновления, скачивать его вручную не требуется)*.
 2. Запустите установщик от имени администратора *(если Windows SmartScreen покажет предупреждение, нажмите **«Подробнее» → «Выполнить в любом случае»**)*.
 3. После установки нажмите один раз на ярлык **HS Reconnect** на Рабочем столе — ярлык исчезнет, появится подтверждение, и оверлей добавится в автозагрузку.
 4. Запускайте **Hearthstone** — кнопка появится автоматически после загрузки главного меню.
@@ -53,7 +53,7 @@
 
 A lightweight smart overlay for instant match reconnection in **Hearthstone** (Battlegrounds / Constructed) without restarting the game or disconnecting from Battle.net.
 
-📥 **[Download Latest Release (HS_Reconnect_Setup.exe)]([ha25s6:88f3520fb16a4f055618201d8d0e08fafc0b109c6e02f3042d06cbbe0f4e2852](https://github.com/rampld/HS-reconnector/releases/latest))**
+📥 **[Download Latest Release (HS_Reconnect_Setup.exe)]([https://github.com/rampld/HS-reconnector/releases/latest)**
 
 ## ✨ Features
 * **One-Click Reconnect:** Safely resets only the active match TCP connection while keeping Battle.net (port `1119`) intact.
