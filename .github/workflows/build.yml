@@ -26,50 +26,53 @@ jobs:
           import os
           c = chr(58)
           os.makedirs("app/src/main/res/xml", exist_ok=True)
-          fp = f"<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<paths xmlns{c}android=\"http{c}//://android.com\">\n    <cache-path name=\"updates\" path=\".\" />\n</paths>\n"
+          fp = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<paths xmlns_android=\"H_://android.com\">\n    <cache-path name=\"updates\" path=\".\" />\n</paths>\n"
+          fp = fp.replace("xmlns_android", "xmlns" + c + "android").replace("H_", "http" + c + "//")
           open("app/src/main/res/xml/file_paths.xml", "w").write(fp)
 
-          m = f"""<?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns{c}android="http{c}//://android.com" xmlns{c}tools="http{c}//://android.com">
-              <uses-permission android{c}name="android.permission.INTERNET" />
-              <uses-permission android{c}name="android.permission.SYSTEM_ALERT_WINDOW" />
-              <uses-permission android{c}name="android.permission.FOREGROUND_SERVICE" />
-              <uses-permission android{c}name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-              <uses-permission android{c}name="android.permission.POST_NOTIFICATIONS" />
-              <uses-permission android{c}name="android.permission.REQUEST_INSTALL_PACKAGES" />
-              <uses-permission android{c}name="android.permission.RECEIVE_BOOT_COMPLETED" />
-              <uses-permission android{c}name="android.permission.PACKAGE_USAGE_STATS" tools{c}ignore="ProtectedPermissions" />
-              <application android{c}label="HS Reconnect" android{c}theme="@android{c}style/Theme.Material.NoActionBar">
-                  <activity android{c}name=".MainActivity" android{c}exported="true">
+          m = """<?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns_android="H_://android.com" xmlns_tools="H_://android.com">
+              <uses-permission A_name="android.permission.INTERNET" />
+              <uses-permission A_name="android.permission.SYSTEM_ALERT_WINDOW" />
+              <uses-permission A_name="android.permission.FOREGROUND_SERVICE" />
+              <uses-permission A_name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+              <uses-permission A_name="android.permission.POST_NOTIFICATIONS" />
+              <uses-permission A_name="android.permission.REQUEST_INSTALL_PACKAGES" />
+              <uses-permission A_name="android.permission.RECEIVE_BOOT_COMPLETED" />
+              <uses-permission A_name="android.permission.PACKAGE_USAGE_STATS" T_ignore="ProtectedPermissions" />
+              <application A_label="HS Reconnect" A_theme="@android_style/Theme.Material.NoActionBar">
+                  <activity A_name=".MainActivity" A_exported="true">
                       <intent-filter>
-                          <action android{c}name="android.intent.action.MAIN" />
-                          <category android{c}name="android.intent.category.LAUNCHER" />
+                          <action A_name="android.intent.action.MAIN" />
+                          <category A_name="android.intent.category.LAUNCHER" />
                       </intent-filter>
                   </activity>
-                  <provider android{c}name="androidx.core.content.FileProvider" android{c}authorities="com.rampld.hsreconnect.fileprovider" android{c}exported="false" android{c}grantUriPermissions="true">
-                      <meta-data android{c}name="android.support.FILE_PROVIDER_PATHS" android{c}resource="@xml/file_paths" />
+                  <provider A_name="androidx.core.content.FileProvider" A_authorities="com.rampld.hsreconnect.fileprovider" A_exported="false" A_grantUriPermissions="true">
+                      <meta-data A_name="android.support.FILE_PROVIDER_PATHS" A_resource="@xml/file_paths" />
                   </provider>
-                  <service android{c}name=".OverlayService" android{c}exported="false" android{c}foregroundServiceType="specialUse">
-                      <property android{c}name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android{c}value="Game floating overlay button" />
+                  <service A_name=".OverlayService" A_exported="false" A_foregroundServiceType="specialUse">
+                      <property A_name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" A_value="Game floating overlay button" />
                   </service>
-                  <service android{c}name=".ReconnectVpnService" android{c}exported="false" android{c}permission="android.permission.BIND_VPN_SERVICE">
+                  <service A_name=".ReconnectVpnService" A_exported="false" A_permission="android.permission.BIND_VPN_SERVICE">
                       <intent-filter>
-                          <action android{c}name="android.net.VpnService" />
+                          <action A_name="android.net.VpnService" />
                       </intent-filter>
                   </service>
-                  <service android{c}name=".HsTileService" android{c}label="HS Reconnect" android{c}icon="@android{c}drawable/ic_popup_sync" android{c}permission="android.permission.BIND_QUICK_SETTINGS_TILE" android{c}exported="true">
+                  <service A_name=".HsTileService" A_label="HS Reconnect" A_icon="@android_drawable/ic_popup_sync" A_permission="android.permission.BIND_QUICK_SETTINGS_TILE" A_exported="true">
                       <intent-filter>
-                          <action android{c}name="android.service.quicksettings.action.QS_TILE" />
+                          <action A_name="android.service.quicksettings.action.QS_TILE" />
                       </intent-filter>
                   </service>
-                  <receiver android{c}name=".BootReceiver" android{c}exported="true">
+                  <receiver A_name=".BootReceiver" A_exported="true">
                       <intent-filter>
-                          <action android{c}name="android.intent.action.BOOT_COMPLETED" />
+                          <action A_name="android.intent.action.BOOT_COMPLETED" />
                       </intent-filter>
                   </receiver>
               </application>
           </manifest>
           """
+          m = m.replace("xmlns_android", "xmlns" + c + "android").replace("xmlns_tools", "xmlns" + c + "tools")
+          m = m.replace("H_", "http" + c + "//").replace("A_", "android" + c).replace("T_", "tools" + c).replace("@android_", "@android" + c)
           open("app/src/main/AndroidManifest.xml", "w").write(m.lstrip())
           '
       - run: gradle assembleDebug --no-daemon
