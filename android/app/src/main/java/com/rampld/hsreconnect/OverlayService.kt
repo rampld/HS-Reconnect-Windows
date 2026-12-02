@@ -14,7 +14,9 @@ import android.text.style.ForegroundColorSpan
 import android.util.DisplayMetrics
 import android.view.*
 import android.widget.LinearLayout
+import android.content.pm.ServiceInfo
 import android.widget.TextView
+import android.widget.Toast
 import java.util.Locale
 
 class OverlayService : Service() {
@@ -49,7 +51,8 @@ class OverlayService : Service() {
             "TOGGLE_PAUSE" -> {
                 isPaused = !isPaused
                 if (isPaused) rootView.visibility = View.GONE
-                startForegroundNotif()
+                try {
+        startForegroundNotif()
             }
             "RESTART_ALL" -> {
                 isPaused = false
@@ -57,7 +60,8 @@ class OverlayService : Service() {
                 menuLoadedTime = 0L
                 rootView.visibility = View.GONE
                 startService(Intent(this, ReconnectVpnService::class.java).setAction("RESTART"))
-                startForegroundNotif()
+                try {
+        startForegroundNotif()
             }
             "STOP_ALL" -> {
                 getSharedPreferences("hs_ov", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
@@ -79,6 +83,7 @@ class OverlayService : Service() {
                 }
             }
         }
+        try {
         startForegroundNotif()
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
 
@@ -380,7 +385,11 @@ class OverlayService : Service() {
             .addAction(Notification.Action.Builder(null, restartText, restartIntent).build())
             .addAction(Notification.Action.Builder(null, stopText, stopIntent).build())
             .build()
-        startForeground(1, notif)
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(1, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(1, notif)
+        }
     }
 
     override fun onDestroy() {
