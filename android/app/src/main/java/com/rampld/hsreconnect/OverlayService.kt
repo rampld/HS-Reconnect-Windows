@@ -490,7 +490,6 @@ class OverlayService : Service() {
             val actIntent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(actIntent)
         }
-    }
 
     private fun applyScale(s: Float) {
         btnText.textSize = 13f * s
@@ -721,7 +720,6 @@ class OverlayService : Service() {
             try { wm.removeView(rootView) } catch (_: Exception) {}
         }
         if (::vpnDotView.isInitialized) {
-            try { wm.removeView(vpnDotView) } catch (_: Exception) {}
-        }
+            try { wm.removeView(vpnDotView) } catch (_: Exception) {
     }
-
+}
