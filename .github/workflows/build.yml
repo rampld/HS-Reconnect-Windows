@@ -39,18 +39,14 @@ jobs:
           python3 gen_xml.py
           python3 -c '
           c = chr(58)
-          files = [
-              "app/src/main/AndroidManifest.xml",
-              "app/src/main/res/layout/widget_hs.xml",
-              "app/src/main/res/xml/hs_widget_info.xml"
-          ]
-          for p in files:
-              s = open(p).read()
-              s = s.replace("androidc", "".join(["android", c]))
-              s = s.replace("toolsc", "".join(["tools", c]))
-              s = s.replace("xmlnsc", "".join(["xmlns", c]))
-              s = s.replace("httpc", "".join(["http", c]))
-              open(p, "w").write(s)
+          p = "app/src/main/AndroidManifest.xml"
+          s = open(p).read()
+          for k in ("xmlns", "name", "label", "theme", "exported", "foregroundServiceType", "value", "permission", "icon", "resource", "ignore", "style", "drawable"):
+              s = s.replace("xmlns" + k, "xmlns" + c + k)
+              s = s.replace("android" + k, "android" + c + k)
+              s = s.replace("tools" + k, "tools" + c + k)
+          s = s.replace("http//", "http" + c + "//")
+          open(p, "w").write(s)
           '
 
       - name: Build APK
@@ -65,4 +61,3 @@ jobs:
           tag_name: ${{ steps.ver.outputs.version }}
           name: HS Reconnect ${{ steps.ver.outputs.version }}
           files: android/app/build/outputs/apk/debug/HS_Reconnect_Android.apk
-
