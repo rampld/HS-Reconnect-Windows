@@ -38,15 +38,13 @@ class ReconnectVpnService : VpnService() {
         return START_STICKY
     }
 
-    private fun triggerMatchReset() {
-        resetRequested = true
+        private fun triggerMatchReset() {
         val toKill = tcpSessions.values.filter { it.dstPort !in protectedPorts }
         for (s in toKill) {
             try { s.channel.close() } catch (_: Exception) {}
             sendTcpRstToClient(s)
             tcpSessions.remove("${s.srcPort}:${s.dstPort}")
         }
-        Thread { Thread.sleep(600); resetRequested = false }.start()
     }
 
     private fun startVpn() {
