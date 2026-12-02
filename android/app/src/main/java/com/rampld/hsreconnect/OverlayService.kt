@@ -391,9 +391,9 @@ class OverlayService : Service() {
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build()
                 val format = AudioFormat.Builder()
-                    .setEncoding(AudioFormat.ENCODING_PCM_16_BIT)
+                    .setEncoding(2)
                     .setSampleRate(sampleRate)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .setChannelMask(4)
                     .build()
 
                 track = AudioTrack.Builder()
