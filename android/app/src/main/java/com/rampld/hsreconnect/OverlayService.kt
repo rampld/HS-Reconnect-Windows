@@ -1,7 +1,6 @@
 package com.rampld.hsreconnect
 
 import android.app.*
-import android.app.usage.UsageStatsManager
 import android.content.*
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -235,7 +234,7 @@ class OverlayService : Service() {
                 handler.postDelayed(this, 400)
                 return
             }
-            val hsActive = isHearthstoneForeground()
+            val hsActive = ReconnectVpnService.isHsTrafficActive()
             val menuReady = ReconnectVpnService.isMenuReady
             if (hsActive && menuReady) {
                 if (menuLoadedTime == 0L) menuLoadedTime = System.currentTimeMillis()
@@ -248,17 +247,6 @@ class OverlayService : Service() {
             }
             handler.postDelayed(this, 400)
         }
-    }
-
-    private fun isHearthstoneForeground(): Boolean {
-        val usm = getSystemService(USAGE_STATS_SERVICE) as? UsageStatsManager ?: return ReconnectVpnService.isHsTrafficActive()
-        val now = System.currentTimeMillis()
-        val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - 10_000, now)
-        if (!stats.isNullOrEmpty()) {
-            val top = stats.maxByOrNull { it.lastTimeUsed }
-            if (top != null) return top.packageName == "com.blizzard.wtcg.hearthstone"
-        }
-        return ReconnectVpnService.isHsTrafficActive()
     }
 
     private fun triggerReconnect() {
