@@ -476,9 +476,6 @@ class OverlayService : Service() {
         } else {
             openVpnSettingsFallback()
         }
-    } else {
-            openVpnSettingsFallback()
-        }
     }
 
     private fun openVpnSettingsFallback() {
