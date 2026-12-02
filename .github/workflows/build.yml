@@ -37,7 +37,8 @@ jobs:
         working-directory: android
         run: |
           python3 gen_xml.py
-          sed -i 's/androidc/android\x3a/g; s/toolsc/tools\x3a/g; s/xmlnsc/xmlns\x3a/g; s/httpc/http\x3a/g' app/src/main/AndroidManifest.xml app/src/main/res/layout/widget_hs.xml app/src/main/res/xml/hs_widget_info.xml
+          C=$(printf '\072')
+          sed -i "s/androidc/android${C}/g; s/toolsc/tools${C}/g; s/xmlnsc/xmlns${C}/g; s/httpc/http${C}/g" app/src/main/AndroidManifest.xml app/src/main/res/layout/widget_hs.xml app/src/main/res/xml/hs_widget_info.xml
 
       - name: Build APK
         working-directory: android
