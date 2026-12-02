@@ -15,6 +15,7 @@ import java.util.concurrent.ConcurrentHashMap
 class ReconnectVpnService : VpnService() {
     companion object {
         @Volatile var isMenuReady = false
+        @Volatile var isVpnActive = false
         @Volatile var lastPacketTime = 0L
         fun isHsTrafficActive(): Boolean = (System.currentTimeMillis() - lastPacketTime) < 12_000L
     }
@@ -95,6 +96,7 @@ class ReconnectVpnService : VpnService() {
             try { builder.addAllowedApplication("com.blizzard.wtcg.hearthstone") } catch (_: Exception) {}
             vpnInterface = builder.establish() ?: return
             running = true
+            isVpnActive = true
             Thread { runTunLoop() }.start()
         } catch (_: Exception) {}
     }
@@ -287,6 +289,7 @@ class ReconnectVpnService : VpnService() {
 
     private fun stopVpn() {
         running = false
+        isVpnActive = false
         isMenuReady = false
         for (s in tcpSessions.values) { try { s.channel.close() } catch (_: Exception) {} }
         tcpSessions.clear()
