@@ -6,8 +6,11 @@ android {
     namespace = "com.rampld.hsreconnect"
     compileSdk = 34
     defaultConfig {
+        ndk {
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+        }
         applicationId = "com.rampld.hsreconnect"
-        minSdk = 26
+        minSdk = 28
         targetSdk = 34
         versionCode = 1
         versionName = "1.0.0"
