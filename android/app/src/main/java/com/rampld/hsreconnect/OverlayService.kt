@@ -1,6 +1,8 @@
 package com.rampld.hsreconnect
 
 import android.app.*
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
 import android.content.*
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -19,6 +21,7 @@ class OverlayService : Service() {
     companion object {
         @Volatile var isRunning = false
         @Volatile var onConcedeDetected: (() -> Unit)? = null
+        private const val HS_PKG = "com.blizzard.wtcg.hearthstone"
     }
 
     private lateinit var wm: WindowManager
@@ -29,10 +32,12 @@ class OverlayService : Service() {
     private var isLocked = false
     private var isPaused = false
     private var isBusy = false
+    private var isDragging = false
     private var uiScale = 1.0f
     private val handler = Handler(Looper.getMainLooper())
     private var waveStep = -3
     private var menuLoadedTime = 0L
+    private var lastForegroundPkg = ""
 
     private val isRu: Boolean
         get() = Locale.getDefault().language.lowercase() in listOf("ru", "uk", "be", "kk")
@@ -115,7 +120,9 @@ class OverlayService : Service() {
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             type,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -147,31 +154,37 @@ class OverlayService : Service() {
             scaleDetector.onTouchEvent(ev)
             if (scaleDetector.isInProgress || ev.pointerCount > 1) {
                 wasScaling = true
+                isDragging = false
                 return@setOnTouchListener true
             }
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     initX = params.x; initY = params.y
                     touchX = ev.rawX; touchY = ev.rawY
-                    moved = false; wasScaling = false
+                    moved = false; wasScaling = false; isDragging = false
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     if (!wasScaling && !isLocked) {
                         val dx = (ev.rawX - touchX).toInt()
                         val dy = (ev.rawY - touchY).toInt()
-                        if (kotlin.math.abs(dx) > 6 || kotlin.math.abs(dy) > 6) {
+                        if (moved || kotlin.math.abs(dx) > 4 || kotlin.math.abs(dy) > 4) {
                             moved = true
-                            params.x = initX + dx; params.y = initY + dy
+                            isDragging = true
+                            params.x = initX + dx
+                            params.y = initY + dy
                             wm.updateViewLayout(rootView, params)
                         }
                     }
                     true
                 }
-                MotionEvent.ACTION_UP -> {
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    isDragging = false
                     if (moved) {
+                        clampToScreen()
+                        wm.updateViewLayout(rootView, params)
                         prefs.edit().putInt("x", params.x).putInt("y", params.y).apply()
-                    } else if (!wasScaling && !isBusy) {
+                    } else if (!wasScaling && !isBusy && ev.actionMasked == MotionEvent.ACTION_UP) {
                         triggerReconnect()
                     }
                     true
@@ -217,10 +230,28 @@ class OverlayService : Service() {
         wm.defaultDisplay.getRealMetrics(dm)
         val screenW = maxOf(dm.widthPixels, dm.heightPixels)
         val screenH = minOf(dm.widthPixels, dm.heightPixels)
-        if (params.x < 0 || params.x > screenW - 80 || params.y < 0 || params.y > screenH - 40) {
-            setBottomRightPosition()
-        }
+        val w = rootView.width.takeIf { it > 0 } ?: 160
+        val h = rootView.height.takeIf { it > 0 } ?: 60
+        params.x = params.x.coerceIn(0, (screenW - w).coerceAtLeast(0))
+        params.y = params.y.coerceIn(0, (screenH - h).coerceAtLeast(0))
     }
+    private fun isHearthstoneInForeground(): Boolean {
+        val usm = getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return true
+        val now = System.currentTimeMillis()
+        val events = usm.queryEvents(now - 30_000L, now)
+        val event = UsageEvents.Event()
+        var foundAny = false
+        while (events.hasNextEvent()) {
+            events.getNextEvent(event)
+            if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) {
+                lastForegroundPkg = event.packageName ?: ""
+                foundAny = true
+            }
+        }
+        if (!foundAny && lastForegroundPkg.isEmpty()) return true
+        return lastForegroundPkg == HS_PKG
+    }
+
     private fun renderWaveText(word: String, step: Int) {
         val span = SpannableString(word)
         val baseColor = Color.parseColor("#9E8A68")
@@ -242,7 +273,7 @@ class OverlayService : Service() {
     private val continuousWaveRunnable = object : Runnable {
         override fun run() {
             val word = "RECONNECT"
-            if (!isBusy && rootView.visibility == View.VISIBLE) {
+            if (!isBusy && !isDragging && rootView.visibility == View.VISIBLE) {
                 renderWaveText(word, waveStep)
                 waveStep++
                 if (waveStep > word.length + 3) waveStep = -3
@@ -255,14 +286,17 @@ class OverlayService : Service() {
         override fun run() {
             if (isPaused) {
                 if (rootView.visibility == View.VISIBLE) rootView.visibility = View.GONE
-                handler.postDelayed(this, 400)
+                handler.postDelayed(this, 250)
                 return
             }
+
+            val inForeground = isHearthstoneInForeground()
             val hsActive = ReconnectVpnService.isHsTrafficActive()
             val menuReady = ReconnectVpnService.isMenuReady
-            if (hsActive && menuReady) {
+
+            if (inForeground && hsActive && menuReady) {
                 if (menuLoadedTime == 0L) menuLoadedTime = System.currentTimeMillis()
-                if (System.currentTimeMillis() - menuLoadedTime >= 3500L) {
+                if (System.currentTimeMillis() - menuLoadedTime >= 3000L) {
                     if (rootView.visibility != View.VISIBLE) {
                         clampToScreen()
                         wm.updateViewLayout(rootView, params)
@@ -270,10 +304,12 @@ class OverlayService : Service() {
                     }
                 }
             } else {
-                menuLoadedTime = 0L
-                if (rootView.visibility == View.VISIBLE) rootView.visibility = View.GONE
+                if (!inForeground) menuLoadedTime = 0L
+                if (rootView.visibility == View.VISIBLE) {
+                    rootView.visibility = View.GONE
+                }
             }
-            handler.postDelayed(this, 400)
+            handler.postDelayed(this, 250)
         }
     }
 
