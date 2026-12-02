@@ -10,6 +10,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
 import android.net.Uri
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
@@ -72,7 +74,18 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.parseColor("#C95B00"))
             setTextColor(Color.WHITE)
             setPadding(40, 24, 40, 24)
-            setOnClickListener { checkPermissionsAndStart() }
+            setOnClickListener {
+                if (hasActiveExternalVpn()) {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle(if (isRu) "Обнаружен активный VPN" else "Active VPN Detected")
+                        .setMessage(if (isRu) "В Android одновременно может работать только один VPN. Запуск HS Reconnect отключит ваш текущий VPN. Продолжить?" else "Android allows only one active VPN at a time. Starting HS Reconnect will disconnect your current VPN. Continue?")
+                        .setPositiveButton(if (isRu) "Продолжить" else "Continue") { _, _ -> checkPermissionsAndStart() }
+                        .setNegativeButton(if (isRu) "Отмена" else "Cancel", null)
+                        .show()
+                } else {
+                    checkPermissionsAndStart()
+                }
+            }
         }
 
         val optimizeBtn = Button(this).apply {
@@ -275,6 +288,17 @@ class MainActivity : Activity() {
         val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, filter, RECEIVER_EXPORTED)
         else registerReceiver(receiver, filter)
+    }
+
+    private fun hasActiveExternalVpn(): Boolean {
+        if (ReconnectVpnService.isVpnActive) return false
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+        if (Build.VERSION.SDK_INT >= 23) {
+            val net = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(net) ?: return false
+            return caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+        }
+        return false
     }
 
     private fun checkPermissionsAndStart() {
