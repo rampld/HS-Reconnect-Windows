@@ -66,6 +66,7 @@ class OverlayService : Service() {
     override fun onCreate() {
         super.onCreate()
         isRunning = true
+        HsAppWidget.updateAllWidgets(this)
         onConcedeDetected = {
             handler.post {
                 if (!isBusy && rootView.visibility == View.VISIBLE) {
@@ -322,6 +323,7 @@ class OverlayService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         isRunning = false
+        HsAppWidget.updateAllWidgets(this)
         onConcedeDetected = null
         handler.removeCallbacksAndMessages(null)
         if (::rootView.isInitialized) wm.removeView(rootView)
