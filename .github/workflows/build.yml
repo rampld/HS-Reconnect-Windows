@@ -20,15 +20,35 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
-      - name: Fix Manifest
+      - name: Generate Clean Manifest
         run: |
           python3 -c '
-          p = "app/src/main/AndroidManifest.xml"
           c = chr(58)
-          s = open(p).read().replace("xmlnsandroid=", f"xmlns{c}android=")
-          for k in ("name", "label", "theme", "exported", "foregroundServiceType", "value", "permission"):
-              s = s.replace(f"android{k}=", f"android{c}{k}=")
-          open(p, "w").write(s)
+          xml = f"""<?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns{c}android="http://android.com">
+              <uses-permission android{c}name="android.permission.INTERNET" />
+              <uses-permission android{c}name="android.permission.SYSTEM_ALERT_WINDOW" />
+              <uses-permission android{c}name="android.permission.FOREGROUND_SERVICE" />
+              <uses-permission android{c}name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+              <uses-permission android{c}name="android.permission.POST_NOTIFICATIONS" />
+              <application android{c}label="HS Reconnect" android{c}theme="@android{c}style/Theme.Material.NoActionBar">
+                  <activity android{c}name=".MainActivity" android{c}exported="true">
+                      <intent-filter>
+                          <action android{c}name="android.intent.action.MAIN" />
+                          <category android{c}name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+                  <service android{c}name=".OverlayService" android{c}exported="false" android{c}foregroundServiceType="specialUse">
+                      <property android{c}name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android{c}value="Game floating overlay button" />
+                  </service>
+                  <service android{c}name=".ReconnectVpnService" android{c}exported="false" android{c}permission="android.permission.BIND_VPN_SERVICE">
+                      <intent-filter>
+                          <action android{c}name="android.net.VpnService" />
+                      </intent-filter>
+                  </service>
+              </application>
+          </manifest>"""
+          open("app/src/main/AndroidManifest.xml", "w").write(xml)
           '
       - run: gradle assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
