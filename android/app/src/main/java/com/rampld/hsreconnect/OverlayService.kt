@@ -323,7 +323,6 @@ class OverlayService : Service() {
         super.onDestroy()
         isRunning = false
         onConcedeDetected = null
-        try { unregisterReceiver(concedeReceiver) } catch (_: Exception) {}
         handler.removeCallbacksAndMessages(null)
         if (::rootView.isInitialized) wm.removeView(rootView)
     }
