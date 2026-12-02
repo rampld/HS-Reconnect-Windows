@@ -17,7 +17,7 @@ class ReconnectVpnService : VpnService() {
         @Volatile var isMenuReady = false
         @Volatile var isVpnActive = false
         @Volatile var lastPacketTime = 0L
-        fun isHsTrafficActive(): Boolean = (System.currentTimeMillis() - lastPacketTime) < 12_000L
+        fun isHsTrafficActive(): Boolean = (System.currentTimeMillis() - lastPacketTime) < 3_500L
     }
 
     private var vpnInterface: ParcelFileDescriptor? = null
@@ -67,7 +67,7 @@ class ReconnectVpnService : VpnService() {
         val battleNetAlive = tcpSessions.values.any { it.dstPort == 1119 && it.channel.isOpen }
 
         if (battleNetAlive &&
-            matchDuration >= 12_000L &&
+            matchDuration >= 3_500L &&
             session.bytesExchanged >= 1_500L &&
             (now - lastManualResetTime) > 5_000L &&
             (now - lastConcedeTriggerTime) > 8_000L
