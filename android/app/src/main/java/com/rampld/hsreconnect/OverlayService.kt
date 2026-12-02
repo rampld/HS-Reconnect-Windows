@@ -722,3 +722,4 @@ class OverlayService : Service() {
             try { wm.removeView(vpnDotView) } catch (_: Exception) {
     }
 }
+}
