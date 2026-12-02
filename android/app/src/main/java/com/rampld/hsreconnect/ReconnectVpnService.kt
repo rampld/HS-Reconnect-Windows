@@ -1,53 +1,205 @@
-﻿package com.rampld.hsreconnect
+package com.rampld.hsreconnect
 
 import android.content.Intent
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.nio.ByteBuffer
+import java.nio.channels.SocketChannel
+import java.util.concurrent.ConcurrentHashMap
 
 class ReconnectVpnService : VpnService() {
     private var vpnInterface: ParcelFileDescriptor? = null
+    @Volatile private var running = false
+    @Volatile private var resetRequested = false
+
+    private data class TcpSession(
+        val srcIp: ByteArray,
+        val dstIp: ByteArray,
+        val srcPort: Int,
+        val dstPort: Int,
+        val channel: SocketChannel,
+        var seqToClient: Long,
+        var ackToClient: Long
+    )
+
+    private val tcpSessions = ConcurrentHashMap<String, TcpSession>()
+    private val protectedPorts = setOf(80, 443, 1119)
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            "START" -> enableVpn(dropMode = false)
-            "RESET" -> {
-                // Включаем чёрную дыру на 650мс для пакетов Hearthstone — разрывает TCP-сессию матча
-                enableVpn(dropMode = true)
-                Thread {
-                    Thread.sleep(650)
-                    disableVpn()
-                }.start()
-            }
-            "STOP" -> {
-                disableVpn()
-                stopSelf()
-            }
+            "START" -> startVpn()
+            "RESET" -> triggerMatchReset()
+            "STOP" -> { stopVpn(); stopSelf() }
         }
         return START_STICKY
     }
 
-    private fun enableVpn(dropMode: Boolean) {
-        disableVpn()
-        if (!dropMode) return
+    private fun triggerMatchReset() {
+        resetRequested = true
+        val toKill = tcpSessions.values.filter { it.dstPort !in protectedPorts }
+        for (s in toKill) {
+            try { s.channel.close() } catch (_: Exception) {}
+            sendTcpRstToClient(s)
+            tcpSessions.remove("${s.srcPort}:${s.dstPort}")
+        }
+        Thread { Thread.sleep(600); resetRequested = false }.start()
+    }
+
+    private fun startVpn() {
+        if (running) return
         try {
             val builder = Builder()
                 .setSession("HS Reconnect")
                 .addAddress("10.0.0.2", 32)
                 .addRoute("0.0.0.0", 0)
-            try {
-                builder.addAllowedApplication("com.blizzard.wtcg.hearthstone")
-            } catch (_: Exception) {}
-            vpnInterface = builder.establish()
+            try { builder.addAllowedApplication("com.blizzard.wtcg.hearthstone") } catch (_: Exception) {}
+            vpnInterface = builder.establish() ?: return
+            running = true
+            Thread { runTunLoop() }.start()
         } catch (_: Exception) {}
     }
 
-    private fun disableVpn() {
+    private fun runTunLoop() {
+        val pfd = vpnInterface ?: return
+        val input = FileInputStream(pfd.fileDescriptor)
+        val output = FileOutputStream(pfd.fileDescriptor)
+        val packet = ByteArray(32767)
+
+        while (running) {
+            val len = try { input.read(packet) } catch (_: Exception) { -1 }
+            if (len <= 0) { if (!running) break; Thread.sleep(5); continue }
+            if (((packet[0].toInt() shr 4) and 0xF) != 4 || len < 20) continue
+            val ihl = (packet[0].toInt() and 0xF) * 4
+            if ((packet[9].toInt() and 0xFF) != 6 || len < ihl + 20) continue
+
+            val srcIp = packet.copyOfRange(12, 16)
+            val dstIp = packet.copyOfRange(16, 20)
+            val srcPort = ((packet[ihl].toInt() and 0xFF) shl 8) or (packet[ihl + 1].toInt() and 0xFF)
+            val dstPort = ((packet[ihl + 2].toInt() and 0xFF) shl 8) or (packet[ihl + 3].toInt() and 0xFF)
+            val seq = ByteBuffer.wrap(packet, ihl + 4, 4).int.toLong() and 0xFFFFFFFFL
+            val ack = ByteBuffer.wrap(packet, ihl + 8, 4).int.toLong() and 0xFFFFFFFFL
+            val flags = packet[ihl + 13].toInt() and 0xFF
+            val payloadOffset = ihl + (((packet[ihl + 12].toInt() shr 4) and 0xF) * 4)
+            val payloadLen = len - payloadOffset
+
+            if (resetRequested && dstPort !in protectedPorts) {
+                sendRawRst(output, dstIp, srcIp, dstPort, srcPort, ack, seq + maxOf(1, payloadLen))
+                continue
+            }
+
+            val key = "$srcPort:$dstPort"
+            if ((flags and 0x02) != 0) {
+                tcpSessions.remove(key)?.let { try { it.channel.close() } catch (_: Exception) {} }
+                Thread {
+                    try {
+                        val ch = SocketChannel.open()
+                        protect(ch.socket())
+                        ch.connect(InetSocketAddress(InetAddress.getByAddress(dstIp), dstPort))
+                        ch.configureBlocking(true)
+                        val sSeq = System.nanoTime() and 0x7FFFFFFFL
+                        val session = TcpSession(srcIp, dstIp, srcPort, dstPort, ch, sSeq + 1, seq + 1)
+                        tcpSessions[key] = session
+                        sendTcpPacket(output, session, 0x12, sSeq, seq + 1, ByteArray(0))
+                        readFromRemote(ch, session, output, key)
+                    } catch (_: Exception) {
+                        sendRawRst(output, dstIp, srcIp, dstPort, srcPort, 0, seq + 1)
+                    }
+                }.start()
+                continue
+            }
+
+            val session = tcpSessions[key] ?: continue
+            if ((flags and 0x05) != 0) {
+                try { session.channel.close() } catch (_: Exception) {}
+                tcpSessions.remove(key)
+                continue
+            }
+            if (payloadLen > 0) {
+                session.ackToClient = seq + payloadLen
+                sendTcpPacket(output, session, 0x10, session.seqToClient, session.ackToClient, ByteArray(0))
+                try {
+                    session.channel.write(ByteBuffer.wrap(packet, payloadOffset, payloadLen))
+                } catch (_: Exception) {
+                    try { session.channel.close() } catch (_: Exception) {}
+                    tcpSessions.remove(key)
+                }
+            }
+        }
+    }
+    private fun readFromRemote(ch: SocketChannel, session: TcpSession, output: FileOutputStream, key: String) {
+        val buf = ByteBuffer.allocate(16384)
+        try {
+            while (running && ch.isOpen) {
+                buf.clear()
+                val read = ch.read(buf)
+                if (read <= 0) break
+                val data = ByteArray(read)
+                buf.flip(); buf.get(data)
+                sendTcpPacket(output, session, 0x18, session.seqToClient, session.ackToClient, data)
+                session.seqToClient = (session.seqToClient + read) and 0xFFFFFFFFL
+            }
+        } catch (_: Exception) {
+        } finally {
+            try { ch.close() } catch (_: Exception) {}
+            if (tcpSessions.remove(key) != null) {
+                sendTcpPacket(output, session, 0x11, session.seqToClient, session.ackToClient, ByteArray(0))
+            }
+        }
+    }
+
+    private fun sendTcpRstToClient(s: TcpSession) {
+        val pfd = vpnInterface ?: return
+        try { sendTcpPacket(FileOutputStream(pfd.fileDescriptor), s, 0x14, s.seqToClient, s.ackToClient, ByteArray(0)) } catch (_: Exception) {}
+    }
+
+    private fun sendRawRst(out: FileOutputStream, srcIp: ByteArray, dstIp: ByteArray, srcPort: Int, dstPort: Int, seq: Long, ack: Long) {
+        val dummy = TcpSession(dstIp, srcIp, dstPort, srcPort, SocketChannel.open().apply { close() }, seq, ack)
+        sendTcpPacket(out, dummy, 0x14, seq, ack, ByteArray(0))
+    }
+
+    private fun sendTcpPacket(out: FileOutputStream, s: TcpSession, flags: Int, seq: Long, ack: Long, payload: ByteArray) {
+        val totalLen = 40 + payload.size
+        val buf = ByteBuffer.allocate(totalLen)
+        buf.put(0x45.toByte()); buf.put(0x00.toByte()); buf.putShort(totalLen.toShort())
+        buf.putShort(0); buf.putShort(0x4000.toShort()); buf.put(64.toByte()); buf.put(6.toByte()); buf.putShort(0)
+        buf.put(s.dstIp); buf.put(s.srcIp)
+        buf.putShort(10, checksum(buf.array(), 0, 20))
+        buf.putShort(20, s.dstPort.toShort()); buf.putShort(22, s.srcPort.toShort())
+        buf.putInt(24, seq.toInt()); buf.putInt(28, ack.toInt())
+        buf.put(32, 0x50.toByte()); buf.put(33, flags.toByte()); buf.putShort(34, 65535.toShort())
+        if (payload.isNotEmpty()) { buf.position(40); buf.put(payload) }
+        buf.putShort(36, tcpChecksum(buf.array(), s.dstIp, s.srcIp, 20 + payload.size))
+        synchronized(out) { try { out.write(buf.array()) } catch (_: Exception) {} }
+    }
+
+    private fun checksum(data: ByteArray, offset: Int, length: Int): Short {
+        var sum = 0L; var i = offset
+        while (i < offset + length - 1) {
+            sum += ((data[i].toInt() and 0xFF) shl 8) or (data[i + 1].toInt() and 0xFF); i += 2
+        }
+        if (i < offset + length) sum += (data[i].toInt() and 0xFF) shl 8
+        while ((sum shr 16) != 0L) sum = (sum and 0xFFFF) + (sum shr 16)
+        return (sum.inv() and 0xFFFF).toShort()
+    }
+
+    private fun tcpChecksum(pkt: ByteArray, srcIp: ByteArray, dstIp: ByteArray, tcpLen: Int): Short {
+        val pseudo = ByteBuffer.allocate(12 + tcpLen)
+        pseudo.put(srcIp); pseudo.put(dstIp); pseudo.put(0); pseudo.put(6); pseudo.putShort(tcpLen.toShort())
+        pseudo.put(pkt, 20, tcpLen)
+        return checksum(pseudo.array(), 0, pseudo.capacity())
+    }
+
+    private fun stopVpn() {
+        running = false
+        for (s in tcpSessions.values) { try { s.channel.close() } catch (_: Exception) {} }
+        tcpSessions.clear()
         try { vpnInterface?.close() } catch (_: Exception) {}
         vpnInterface = null
     }
 
-    override fun onDestroy() {
-        disableVpn()
-        super.onDestroy()
-    }
+    override fun onDestroy() { stopVpn(); super.onDestroy() }
 }
