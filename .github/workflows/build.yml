@@ -25,9 +25,9 @@ jobs:
           python3 -c '
           p = "app/src/main/AndroidManifest.xml"
           c = chr(58)
-          s = open(p).read()
-          for k in ("xmlns", "name", "label", "theme", "exported", "foregroundServiceType", "value", "permission"):
-              s = s.replace(f"xmlns{k}=", f"xmlns{c}{k}=").replace(f"android{k}=", f"android{c}{k}=")
+          s = open(p).read().replace("xmlnsandroid=", f"xmlns{c}android=")
+          for k in ("name", "label", "theme", "exported", "foregroundServiceType", "value", "permission"):
+              s = s.replace(f"android{k}=", f"android{c}{k}=")
           open(p, "w").write(s)
           '
       - run: gradle assembleDebug --no-daemon
