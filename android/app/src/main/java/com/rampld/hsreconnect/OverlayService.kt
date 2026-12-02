@@ -290,6 +290,10 @@ class OverlayService : Service() {
                 return
             }
 
+            val enabled = getSharedPreferences("hs_ov", MODE_PRIVATE).getBoolean("enabled", false)
+            if (enabled && !ReconnectVpnService.isVpnActive) {
+                try { startService(Intent(this@OverlayService, ReconnectVpnService::class.java).setAction("START")) } catch (_: Exception) {}
+            }
             val inForeground = isHearthstoneInForeground()
             val hsActive = ReconnectVpnService.isHsTrafficActive()
             val menuReady = ReconnectVpnService.isMenuReady
