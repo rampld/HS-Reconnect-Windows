@@ -18,6 +18,7 @@ import java.util.Locale
 class OverlayService : Service() {
     companion object {
         @Volatile var isRunning = false
+        @Volatile var onConcedeDetected: (() -> Unit)? = null
     }
 
     private lateinit var wm: WindowManager
@@ -36,14 +37,6 @@ class OverlayService : Service() {
     private val isRu: Boolean
         get() = Locale.getDefault().language.lowercase() in listOf("ru", "uk", "be", "kk")
 
-    private val concedeReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == "com.rampld.hsreconnect.CONCEDE_DETECTED" && !isBusy) {
-                showConcedeEasterEgg()
-            }
-        }
-    }
-
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -51,6 +44,14 @@ class OverlayService : Service() {
             "TOGGLE_PAUSE" -> {
                 isPaused = !isPaused
                 if (isPaused) rootView.visibility = View.GONE
+                startForegroundNotif()
+            }
+            "RESTART_ALL" -> {
+                isPaused = false
+                isBusy = false
+                menuLoadedTime = 0L
+                rootView.visibility = View.GONE
+                startService(Intent(this, ReconnectVpnService::class.java).setAction("RESTART"))
                 startForegroundNotif()
             }
             "STOP_ALL" -> {
@@ -65,12 +66,15 @@ class OverlayService : Service() {
     override fun onCreate() {
         super.onCreate()
         isRunning = true
+        onConcedeDetected = {
+            handler.post {
+                if (!isBusy && rootView.visibility == View.VISIBLE) {
+                    showConcedeEasterEgg()
+                }
+            }
+        }
         startForegroundNotif()
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
-
-        val filter = IntentFilter("com.rampld.hsreconnect.CONCEDE_DETECTED")
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(concedeReceiver, filter, RECEIVER_NOT_EXPORTED)
-        else registerReceiver(concedeReceiver, filter)
 
         val prefs = getSharedPreferences("hs_ov", MODE_PRIVATE)
         isLocked = prefs.getBoolean("locked", false)
@@ -242,7 +246,7 @@ class OverlayService : Service() {
                     if (rootView.visibility != View.VISIBLE) rootView.visibility = View.VISIBLE
                 }
             } else {
-                if (!hsActive) menuLoadedTime = 0L
+                menuLoadedTime = 0L
                 if (rootView.visibility == View.VISIBLE) rootView.visibility = View.GONE
             }
             handler.postDelayed(this, 400)
@@ -251,6 +255,7 @@ class OverlayService : Service() {
 
     private fun triggerReconnect() {
         isBusy = true
+        btnText.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
         btnText.text = "RESETTING..."
         btnText.setTextColor(Color.WHITE)
         btnText.setBackgroundColor(Color.parseColor("#C95B00"))
@@ -269,6 +274,7 @@ class OverlayService : Service() {
 
     private fun showConcedeEasterEgg() {
         isBusy = true
+        btnText.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
         btnText.text = if (isRu) "лох :)" else "loser :)"
         btnText.setTextColor(Color.WHITE)
         btnText.setBackgroundColor(Color.parseColor("#6F42C1"))
@@ -290,11 +296,16 @@ class OverlayService : Service() {
             this, 1, Intent(this, OverlayService::class.java).setAction("TOGGLE_PAUSE"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val restartIntent = PendingIntent.getService(
+            this, 2, Intent(this, OverlayService::class.java).setAction("RESTART_ALL"),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val stopIntent = PendingIntent.getService(
-            this, 2, Intent(this, OverlayService::class.java).setAction("STOP_ALL"),
+            this, 3, Intent(this, OverlayService::class.java).setAction("STOP_ALL"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val pauseText = if (isPaused) (if (isRu) "Возобновить" else "Resume") else (if (isRu) "Пауза" else "Pause")
+        val restartText = if (isRu) "Перезагрузка" else "Restart"
         val stopText = if (isRu) "Выключить" else "Turn Off"
 
         val notif = Notification.Builder(this, chId)
@@ -302,6 +313,7 @@ class OverlayService : Service() {
             .setContentText(if (isPaused) (if (isRu) "На паузе" else "Paused") else (if (isRu) "Активен" else "Active"))
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .addAction(Notification.Action.Builder(null, pauseText, pauseIntent).build())
+            .addAction(Notification.Action.Builder(null, restartText, restartIntent).build())
             .addAction(Notification.Action.Builder(null, stopText, stopIntent).build())
             .build()
         startForeground(1, notif)
@@ -310,6 +322,7 @@ class OverlayService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         isRunning = false
+        onConcedeDetected = null
         try { unregisterReceiver(concedeReceiver) } catch (_: Exception) {}
         handler.removeCallbacksAndMessages(null)
         if (::rootView.isInitialized) wm.removeView(rootView)
