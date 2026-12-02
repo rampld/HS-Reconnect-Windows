@@ -1,3 +1,38 @@
+name: Build and Release
+on:
+  push:
+    paths:
+      - 'VERSION'
+      - 'android/**'
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read Version and Patch Files
+        id: ver
+        run: |
+          VER=$(tr -d ' \r\n' < VERSION)
+          echo "version=$VER" >> $GITHUB_OUTPUT
+          sed -i "s/private val appVersion = \".*\"/private val appVersion = \"$VER\"/" android/app/src/main/java/com/rampld/hsreconnect/MainActivity.kt
+          sed -i "s/versionName = \".*\"/versionName = \"$VER\"/" android/app/build.gradle.kts
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+
       - name: Write Widget XML and Manifest
         working-directory: android
         run: |
@@ -96,3 +131,16 @@
           manifest = manifest.replace("XHTTP", "http" + c).replace("XA", "android" + c).replace("XT", "tools" + c).replace("XRES", "@android" + c)
           open("app/src/main/AndroidManifest.xml", "w").write(manifest.lstrip())
           '
+
+      - name: Build APK
+        working-directory: android
+        run: |
+          gradle assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/HS_Reconnect_Android.apk
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.version }}
+          name: HS Reconnect ${{ steps.ver.outputs.version }}
+          files: android/app/build/outputs/apk/debug/HS_Reconnect_Android.apk
