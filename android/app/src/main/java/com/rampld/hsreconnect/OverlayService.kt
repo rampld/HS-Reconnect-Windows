@@ -223,7 +223,7 @@ class OverlayService : Service() {
         val chId = "hs_ov_ch"
         if (Build.VERSION.SDK_INT >= 26) {
             val ch = NotificationChannel(chId, "HS Reconnect", NotificationManager.IMPORTANCE_LOW)
-            getSystemService(NotificationManager.class).createNotificationChannel(ch)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
         }
     val notif = Notification.Builder(this, chId)
             .setContentTitle("HS Reconnect")
