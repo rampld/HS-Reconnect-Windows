@@ -177,24 +177,23 @@ class OverlayService : Service() {
         params.x = screenW - (screenH * 0.184f).toInt()
         params.y = screenH - (screenH * 0.044f).toInt() - ovH
     }
-    private fun renderWaveText(word: String, step: Int) {
+       private fun renderWaveText(word: String, step: Int) {
         val span = SpannableString(word)
-        val baseColor = Color.parseColor("#F5E6C8")
+        val baseColor = Color.parseColor("#9E8A68")
         val glowColors = intArrayOf(
-            Color.parseColor("#FFE89E"),
-            Color.parseColor("#FFF8DC"),
             Color.parseColor("#FFFFFF"),
-            Color.parseColor("#FFF8DC"),
-            Color.parseColor("#FFE89E")
+            Color.parseColor("#FFD700"),
+            Color.parseColor("#FF9800"),
+            Color.parseColor("#D4A045")
         )
         for (i in word.indices) {
             val dist = kotlin.math.abs(i - step)
             val color = if (dist < glowColors.size) glowColors[dist] else baseColor
             span.setSpan(ForegroundColorSpan(color), i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
+        btnText.setShadowLayer(8f, 0f, 0f, Color.parseColor("#AAFF9800"))
         btnText.text = span
     }
-
     private val continuousWaveRunnable = object : Runnable {
         override fun run() {
             val word = "RECONNECT"
