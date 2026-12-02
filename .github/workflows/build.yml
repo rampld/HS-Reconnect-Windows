@@ -25,7 +25,7 @@ jobs:
           python3 -c '
           c = chr(58)
           xml = f"""<?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns{c}android="http://android.com">
+          <manifest xmlns{c}android="http{c}//://android.com">
               <uses-permission android{c}name="android.permission.INTERNET" />
               <uses-permission android{c}name="android.permission.SYSTEM_ALERT_WINDOW" />
               <uses-permission android{c}name="android.permission.FOREGROUND_SERVICE" />
