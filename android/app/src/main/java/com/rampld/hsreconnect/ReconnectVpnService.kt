@@ -8,6 +8,7 @@ import java.io.FileOutputStream
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
+import java.nio.channels.DatagramChannel
 import java.nio.channels.SocketChannel
 import java.util.concurrent.ConcurrentHashMap
 
@@ -41,15 +42,9 @@ class ReconnectVpnService : VpnService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             "START" -> startVpn()
-            "RESTART" -> {
-                stopVpn()
-                startVpn()
-            }
+            "RESTART" -> { stopVpn(); startVpn() }
             "RESET" -> triggerMatchReset()
-            "STOP" -> {
-                stopVpn()
-                stopSelf()
-            }
+            "STOP" -> { stopVpn(); stopSelf() }
         }
         return START_STICKY
     }
@@ -104,6 +99,53 @@ class ReconnectVpnService : VpnService() {
         } catch (_: Exception) {}
     }
 
+    private fun forwardUdpPacket(packet: ByteArray, ihl: Int, len: Int, output: FileOutputStream) {
+        if (len < ihl + 8) return
+        val srcIp = packet.copyOfRange(12, 16)
+        val dstIp = packet.copyOfRange(16, 20)
+        val srcPort = ((packet[ihl].toInt() and 0xFF) shl 8) or (packet[ihl + 1].toInt() and 0xFF)
+        val dstPort = ((packet[ihl + 2].toInt() and 0xFF) shl 8) or (packet[ihl + 3].toInt() and 0xFF)
+        val payloadOffset = ihl + 8
+        if (len - payloadOffset <= 0) return
+        val payload = packet.copyOfRange(payloadOffset, len)
+
+        Thread {
+            var ch: DatagramChannel? = null
+            try {
+                ch = DatagramChannel.open()
+                protect(ch.socket())
+                ch.socket().soTimeout = 4000
+                ch.connect(InetSocketAddress(InetAddress.getByAddress(dstIp), dstPort))
+                ch.write(ByteBuffer.wrap(payload))
+                val respBuf = ByteBuffer.allocate(8192)
+                val read = ch.read(respBuf)
+                if (read > 0) {
+                    respBuf.flip()
+                    val respData = ByteArray(read)
+                    respBuf.get(respData)
+                    sendUdpPacket(output, dstIp, srcIp, dstPort, srcPort, respData)
+                }
+            } catch (_: Exception) {
+            } finally {
+                try { ch?.close() } catch (_: Exception) {}
+            }
+        }.start()
+    }
+
+    private fun sendUdpPacket(out: FileOutputStream, srcIp: ByteArray, dstIp: ByteArray, srcPort: Int, dstPort: Int, payload: ByteArray) {
+        val udpLen = 8 + payload.size
+        val totalLen = 20 + udpLen
+        val buf = ByteBuffer.allocate(totalLen)
+        buf.put(0x45.toByte()); buf.put(0x00.toByte()); buf.putShort(totalLen.toShort())
+        buf.putShort(0); buf.putShort(0x4000.toShort()); buf.put(64.toByte()); buf.put(17.toByte()); buf.putShort(0)
+        buf.put(srcIp); buf.put(dstIp)
+        buf.putShort(10, checksum(buf.array(), 0, 20))
+        buf.putShort(20, srcPort.toShort()); buf.putShort(22, dstPort.toShort())
+        buf.putShort(24, udpLen.toShort()); buf.putShort(26, 0)
+        buf.put(payload)
+        synchronized(out) { try { out.write(buf.array()) } catch (_: Exception) {} }
+    }
+
     private fun runTunLoop() {
         val pfd = vpnInterface ?: return
         val input = FileInputStream(pfd.fileDescriptor)
@@ -116,14 +158,19 @@ class ReconnectVpnService : VpnService() {
             lastPacketTime = System.currentTimeMillis()
             if (((packet[0].toInt() shr 4) and 0xF) != 4 || len < 20) continue
             val ihl = (packet[0].toInt() and 0xF) * 4
-            if ((packet[9].toInt() and 0xFF) != 6 || len < ihl + 20) continue
+            val proto = packet[9].toInt() and 0xFF
+
+            if (proto == 17) {
+                forwardUdpPacket(packet, ihl, len, output)
+                continue
+            }
+            if (proto != 6 || len < ihl + 20) continue
 
             val srcIp = packet.copyOfRange(12, 16)
             val dstIp = packet.copyOfRange(16, 20)
             val srcPort = ((packet[ihl].toInt() and 0xFF) shl 8) or (packet[ihl + 1].toInt() and 0xFF)
             val dstPort = ((packet[ihl + 2].toInt() and 0xFF) shl 8) or (packet[ihl + 3].toInt() and 0xFF)
             val seq = ByteBuffer.wrap(packet, ihl + 4, 4).int.toLong() and 0xFFFFFFFFL
-            val ack = ByteBuffer.wrap(packet, ihl + 8, 4).int.toLong() and 0xFFFFFFFFL
             val flags = packet[ihl + 13].toInt() and 0xFF
             val payloadOffset = ihl + (((packet[ihl + 12].toInt() shr 4) and 0xF) * 4)
             val payloadLen = len - payloadOffset
@@ -172,6 +219,7 @@ class ReconnectVpnService : VpnService() {
             }
         }
     }
+
     private fun readFromRemote(ch: SocketChannel, session: TcpSession, output: FileOutputStream, key: String) {
         val buf = ByteBuffer.allocate(16384)
         try {
