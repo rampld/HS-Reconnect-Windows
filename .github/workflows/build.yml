@@ -35,7 +35,9 @@ jobs:
 
       - name: Write Widget XML and Manifest
         working-directory: android
-        run: python3 gen_xml.py
+        run: |
+          python3 gen_xml.py
+          sed -i 's/androidc/android\x3a/g; s/toolsc/tools\x3a/g; s/xmlnsc/xmlns\x3a/g; s/httpc/http\x3a/g' app/src/main/AndroidManifest.xml app/src/main/res/layout/widget_hs.xml app/src/main/res/xml/hs_widget_info.xml
 
       - name: Build APK
         working-directory: android
