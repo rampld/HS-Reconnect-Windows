@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Read Version and Patch Files
+      - name: Read Version
         id: ver
         run: |
           VER=$(tr -d ' \r\n' < VERSION)
@@ -32,26 +32,6 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
-
-      - name: Write Widget XML and Manifest
-        working-directory: android
-        run: |
-          python3 gen_xml.py
-          python3 -c '
-          c = chr(58)
-          p = "app/src/main/AndroidManifest.xml"
-          s = open(p).read()
-          s = s.replace("androidc", c.join(["android", ""]))
-          s = s.replace("toolsc", c.join(["tools", ""]))
-          s = s.replace("xmlnsc", c.join(["xmlns", ""]))
-          s = s.replace("httpc", c.join(["http", ""]))
-          for k in ("android", "tools", "name", "label", "theme", "exported", "foregroundServiceType", "value", "permission", "icon", "resource", "ignore", "style", "drawable"):
-              s = s.replace("".join(["xmlns", k]), c.join(["xmlns", k]))
-              s = s.replace("".join(["android", k]), c.join(["android", k]))
-              s = s.replace("".join(["tools", k]), c.join(["tools", k]))
-          s = s.replace("http//", c.join(["http", "//"]))
-          open(p, "w").write(s)
-          '
 
       - name: Build APK
         working-directory: android
