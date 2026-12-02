@@ -361,28 +361,65 @@ class OverlayService : Service() {
             var track: AudioTrack? = null
             try {
                 val sampleRate = 22050
-                val durationSec = 0.24
+                val durationSec = 0.36
                 val numSamples = (sampleRate * durationSec).toInt()
                 val pcm = ShortArray(numSamples)
 
+                var phase = 0.0
+                var y1 = 0.0
+                var y2 = 0.0
+                var z1 = 0.0
+                var z2 = 0.0
+
                 for (i in 0 until numSamples) {
                     val t = i.toDouble() / sampleRate
-                    val progress = i.toDouble() / numSamples
-                    val env = when {
-                        progress < 0.08 -> progress / 0.08
-                        progress < 0.75 -> 1.0 - 0.25 * ((progress - 0.08) / 0.67)
-                        else -> 0.75 * (1.0 - (progress - 0.75) / 0.25)
+                    // Два слога "кря-кря" (первый покороче 0.0..0.14с, пауза 0.14..0.17с, второй потяжелее 0.17..0.36с)
+                    val (localT, sylDur, active) = when {
+                        t < 0.14 -> Triple(t, 0.14, true)
+                        t < 0.17 -> Triple(0.0, 0.03, false)
+                        else -> Triple(t - 0.17, 0.19, true)
                     }
-                    val f0 = 430.0 - 170.0 * progress * progress
-                    val phase = 2.0 * Math.PI * f0 * t
-                    val rawWave = (
-                        0.55 * kotlin.math.sin(phase) +
-                        0.45 * kotlin.math.sin(2.0 * phase + 0.4) +
-                        0.35 * kotlin.math.sin(3.0 * phase + 0.9) +
-                        0.20 * kotlin.math.sin(4.0 * phase)
-                    )
-                    val rasp = 0.82 + 0.18 * kotlin.math.sin(2.0 * Math.PI * 48.0 * t)
-                    val sample = (rawWave * env * rasp * 18000.0).toInt().coerceIn(-32767, 32767)
+
+                    if (!active) {
+                        pcm[i] = 0
+                        continue
+                    }
+
+                    val p = (localT / sylDur).coerceIn(0.0, 1.0)
+                    // Огибающая слога: резкий удар в начале и быстрый спад в конце
+                    val env = when {
+                        p < 0.10 -> p / 0.10
+                        p < 0.70 -> 1.0 - 0.20 * ((p - 0.10) / 0.60)
+                        else -> 0.80 * (1.0 - (p - 0.70) / 0.30)
+                    }
+
+                    // Основной тон голосовой связки утки: 320 Гц -> падает до 195 Гц + хрипотца 55 Гц
+                    val f0 = (320.0 - 125.0 * p * p) * (1.0 + 0.04 * kotlin.math.sin(2.0 * Math.PI * 55.0 * t))
+                    phase += f0 / sampleRate
+                    if (phase >= 1.0) phase -= 1.0
+
+                    // Пилообразно-импульсный сигнал (богатый гармониками, как голосовой аппарат утки)
+                    val glottal = (2.0 * phase - 1.0) + 0.5 * kotlin.math.sin(2.0 * Math.PI * phase)
+
+                    // Движение "клюва" (формантный резонанс раскрывается вверх до 1250 Гц и закрывается до 650 Гц)
+                    val beakOpen = kotlin.math.sin(Math.PI * kotlin.math.pow(p, 0.7))
+                    val fFormant1 = 620.0 + 680.0 * beakOpen
+                    val fFormant2 = 1450.0 + 550.0 * beakOpen
+
+                    // Двухполюсный резонатор 1 (грудной/клювный тембр)
+                    val r1 = 0.94
+                    val w1 = 2.0 * Math.PI * fFormant1 / sampleRate
+                    val out1 = glottal + 2.0 * r1 * kotlin.math.cos(w1) * y1 - r1 * r1 * y2
+                    y2 = y1; y1 = out1
+
+                    // Двухполюсный резонатор 2 (носовой призвук "кря")
+                    val r2 = 0.92
+                    val w2 = 2.0 * Math.PI * fFormant2 / sampleRate
+                    val out2 = glottal + 2.0 * r2 * kotlin.math.cos(w2) * z1 - r2 * r2 * z2
+                    z2 = z1; z1 = out2
+
+                    val mixed = (out1 * 0.11 + out2 * 0.08) * env
+                    val sample = (mixed * 24000.0).toInt().coerceIn(-32767, 32767)
                     pcm[i] = sample.toShort()
                 }
 
@@ -405,7 +442,7 @@ class OverlayService : Service() {
 
                 track.write(pcm, 0, pcm.size)
                 track.play()
-                Thread.sleep(280)
+                Thread.sleep(420)
             } catch (_: Exception) {
             } finally {
                 try { track?.stop() } catch (_: Exception) {}
