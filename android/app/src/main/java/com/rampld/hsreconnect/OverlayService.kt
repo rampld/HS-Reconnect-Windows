@@ -392,7 +392,7 @@ class OverlayService : Service() {
             .addAction(Notification.Action.Builder(null, stopText, stopIntent).build())
             .build()
         if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(1, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            startForeground(1, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else {
             startForeground(1, notif)
         }
