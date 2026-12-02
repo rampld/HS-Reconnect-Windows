@@ -41,11 +41,15 @@ jobs:
           c = chr(58)
           p = "app/src/main/AndroidManifest.xml"
           s = open(p).read()
-          for k in ("xmlns", "name", "label", "theme", "exported", "foregroundServiceType", "value", "permission", "icon", "resource", "ignore", "style", "drawable"):
-              s = s.replace("xmlns" + k, "xmlns" + c + k)
-              s = s.replace("android" + k, "android" + c + k)
-              s = s.replace("tools" + k, "tools" + c + k)
-          s = s.replace("http//", "http" + c + "//")
+          s = s.replace("androidc", c.join(["android", ""]))
+          s = s.replace("toolsc", c.join(["tools", ""]))
+          s = s.replace("xmlnsc", c.join(["xmlns", ""]))
+          s = s.replace("httpc", c.join(["http", ""]))
+          for k in ("android", "tools", "name", "label", "theme", "exported", "foregroundServiceType", "value", "permission", "icon", "resource", "ignore", "style", "drawable"):
+              s = s.replace("xmlns" + k, c.join(["xmlns", k]))
+              s = s.replace("android" + k, c.join(["android", k]))
+              s = s.replace("tools" + k, c.join(["tools", k]))
+          s = s.replace("http//", c.join(["http", "//"]))
           open(p, "w").write(s)
           '
 
