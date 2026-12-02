@@ -307,9 +307,16 @@ class MainActivity : Activity() {
             val ov = Intent(this, OverlayService::class.java)
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(ov) else startService(ov)
             startService(Intent(this, ReconnectVpnService::class.java).setAction("START"))
-            Handler(Looper.getMainLooper()).postDelayed({
-                try { moveTaskToBack(true) } catch (_: Exception) {}
-            }, 250)
+
+            val hsLaunch = packageManager.getLaunchIntentForPackage(hsPackage)
+            if (hsLaunch != null) {
+                Toast.makeText(this, if (isRu) "Оверлей активен! Запускаем Hearthstone..." else "Overlay active! Launching Hearthstone...", Toast.LENGTH_SHORT).show()
+                Handler(Looper.getMainLooper()).postDelayed({
+                    try { startActivity(hsLaunch) } catch (_: Exception) {}
+                }, 400)
+            } else {
+                Toast.makeText(this, if (isRu) "Оверлей запущен! Откройте Hearthstone." else "Overlay started! Open Hearthstone.", Toast.LENGTH_LONG).show()
+            }
         } catch (e: Exception) {
             Toast.makeText(this, "Start error: ${e.message}", Toast.LENGTH_LONG).show()
         }
