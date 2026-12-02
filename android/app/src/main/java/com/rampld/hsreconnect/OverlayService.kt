@@ -195,8 +195,12 @@ class OverlayService : Service() {
                 }
             }
 
+            rootView.visibility = View.VISIBLE
             wm.addView(rootView, params)
-            handler.post(visibilityCheckRunnable)
+            handler.postDelayed({
+                if (!ReconnectVpnService.isHsTrafficActive()) rootView.visibility = View.GONE
+            }, 1500)
+            handler.postDelayed(visibilityCheckRunnable, 1600)
             handler.post(continuousWaveRunnable)
         } catch (e: Exception) {
             Toast.makeText(this, "Overlay error: ${e.message}", Toast.LENGTH_LONG).show()
