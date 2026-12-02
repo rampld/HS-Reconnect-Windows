@@ -12,9 +12,16 @@ import java.nio.channels.SocketChannel
 import java.util.concurrent.ConcurrentHashMap
 
 class ReconnectVpnService : VpnService() {
+    companion object {
+        @Volatile var isMenuReady = false
+        @Volatile var lastPacketTime = 0L
+        fun isHsTrafficActive(): Boolean = (System.currentTimeMillis() - lastPacketTime) < 15_000L
+    }
+
     private var vpnInterface: ParcelFileDescriptor? = null
     @Volatile private var running = false
-    @Volatile private var resetRequested = false
+    @Volatile private var lastManualResetTime = 0L
+    @Volatile private var lastConcedeTriggerTime = 0L
 
     private data class TcpSession(
         val srcIp: ByteArray,
@@ -23,7 +30,9 @@ class ReconnectVpnService : VpnService() {
         val dstPort: Int,
         val channel: SocketChannel,
         var seqToClient: Long,
-        var ackToClient: Long
+        var ackToClient: Long,
+        val createdAt: Long = System.currentTimeMillis(),
+        var bytesExchanged: Long = 0L
     )
 
     private val tcpSessions = ConcurrentHashMap<String, TcpSession>()
@@ -38,12 +47,30 @@ class ReconnectVpnService : VpnService() {
         return START_STICKY
     }
 
-        private fun triggerMatchReset() {
+    private fun triggerMatchReset() {
+        lastManualResetTime = System.currentTimeMillis()
         val toKill = tcpSessions.values.filter { it.dstPort !in protectedPorts }
         for (s in toKill) {
             try { s.channel.close() } catch (_: Exception) {}
             sendTcpRstToClient(s)
             tcpSessions.remove("${s.srcPort}:${s.dstPort}")
+        }
+    }
+
+    private fun checkLegitConcede(session: TcpSession) {
+        if (session.dstPort in protectedPorts) return
+        val now = System.currentTimeMillis()
+        val matchDuration = now - session.createdAt
+        // Защита от обмана: матч шёл >= 15 сек, был реальный обмен пакетами (> 15 КБ),
+        // кнопка реконнекта не нажималась последние 5 сек, и не было спама за 8 сек
+        if (matchDuration >= 15_000L &&
+            session.bytesExchanged >= 15_000L &&
+            (now - lastManualResetTime) > 5_000L &&
+            (now - lastConcedeTriggerTime) > 8_000L
+        ) {
+            lastConcedeTriggerTime = now
+            val intent = Intent("com.rampld.hsreconnect.CONCEDE_DETECTED").setPackage(packageName)
+            sendBroadcast(intent)
         }
     }
 
@@ -70,6 +97,7 @@ class ReconnectVpnService : VpnService() {
         while (running) {
             val len = try { input.read(packet) } catch (_: Exception) { -1 }
             if (len <= 0) { if (!running) break; Thread.sleep(5); continue }
+            lastPacketTime = System.currentTimeMillis()
             if (((packet[0].toInt() shr 4) and 0xF) != 4 || len < 20) continue
             val ihl = (packet[0].toInt() and 0xF) * 4
             if ((packet[9].toInt() and 0xFF) != 6 || len < ihl + 20) continue
@@ -84,10 +112,8 @@ class ReconnectVpnService : VpnService() {
             val payloadOffset = ihl + (((packet[ihl + 12].toInt() shr 4) and 0xF) * 4)
             val payloadLen = len - payloadOffset
 
-            if (resetRequested && dstPort !in protectedPorts) {
-                sendRawRst(output, dstIp, srcIp, dstPort, srcPort, ack, seq + maxOf(1, payloadLen))
-                continue
-            }
+            // Считаем меню загруженным, когда после авторизации 1119 пошёл игровой/сервисный обмен
+            if (dstPort == 1119 && payloadLen > 40) isMenuReady = true
 
             val key = "$srcPort:$dstPort"
             if ((flags and 0x02) != 0) {
@@ -112,11 +138,13 @@ class ReconnectVpnService : VpnService() {
 
             val session = tcpSessions[key] ?: continue
             if ((flags and 0x05) != 0) {
+                if ((flags and 0x01) != 0) checkLegitConcede(session)
                 try { session.channel.close() } catch (_: Exception) {}
                 tcpSessions.remove(key)
                 continue
             }
             if (payloadLen > 0) {
+                session.bytesExchanged += payloadLen
                 session.ackToClient = seq + payloadLen
                 sendTcpPacket(output, session, 0x10, session.seqToClient, session.ackToClient, ByteArray(0))
                 try {
@@ -135,6 +163,7 @@ class ReconnectVpnService : VpnService() {
                 buf.clear()
                 val read = ch.read(buf)
                 if (read <= 0) break
+                session.bytesExchanged += read
                 val data = ByteArray(read)
                 buf.flip(); buf.get(data)
                 sendTcpPacket(output, session, 0x18, session.seqToClient, session.ackToClient, data)
@@ -144,6 +173,7 @@ class ReconnectVpnService : VpnService() {
         } finally {
             try { ch.close() } catch (_: Exception) {}
             if (tcpSessions.remove(key) != null) {
+                checkLegitConcede(session)
                 sendTcpPacket(output, session, 0x11, session.seqToClient, session.ackToClient, ByteArray(0))
             }
         }
@@ -193,6 +223,7 @@ class ReconnectVpnService : VpnService() {
 
     private fun stopVpn() {
         running = false
+        isMenuReady = false
         for (s in tcpSessions.values) { try { s.channel.close() } catch (_: Exception) {} }
         tcpSessions.clear()
         try { vpnInterface?.close() } catch (_: Exception) {}
