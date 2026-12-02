@@ -151,14 +151,17 @@ class MainActivity : Activity() {
     }
 
     private fun hasActiveExternalVpn(): Boolean {
-        if (ReconnectVpnService.isVpnActive) return false
-        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
-        if (Build.VERSION.SDK_INT >= 23) {
-            val net = cm.activeNetwork ?: return false
-            val caps = cm.getNetworkCapabilities(net) ?: return false
-            return caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+        return try {
+            if (ReconnectVpnService.isVpnActive) return false
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+            if (Build.VERSION.SDK_INT >= 23) {
+                val net = cm.activeNetwork ?: return false
+                val caps = cm.getNetworkCapabilities(net) ?: return false
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+            } else false
+        } catch (_: Exception) {
+            false
         }
-        return false
     }
 
     private fun deleteDirRecursive(dir: File?): Long {
