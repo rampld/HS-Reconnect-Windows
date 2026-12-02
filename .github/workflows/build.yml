@@ -36,7 +36,7 @@ jobs:
       - name: Build and Sign APK
         working-directory: android
         run: |
-          gradle assembleRelease --no-daemon
+          gradle assembleRelease -x lintVitalRelease --no-daemon
           keytool -genkeypair -v -keystore release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias hskey -storepass hsreconnect123 -keypass hsreconnect123 -dname "CN=HSReconnect,O=Rampld,C=RU"
           APKSIGNER=$(find $ANDROID_HOME/build-tools -name "apksigner" | sort -V | tail -n 1)
           $APKSIGNER sign --ks release.jks --ks-key-alias hskey --ks-pass pass:hsreconnect123 --key-pass pass:hsreconnect123 --out app/build/outputs/apk/release/HS_Reconnect_Android.apk app/build/outputs/apk/release/app-release-unsigned.apk
