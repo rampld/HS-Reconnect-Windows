@@ -17,12 +17,17 @@ import android.widget.TextView
 import java.util.Locale
 
 class OverlayService : Service() {
+    companion object {
+        @Volatile var isRunning = false
+    }
+
     private lateinit var wm: WindowManager
     private lateinit var rootView: LinearLayout
     private lateinit var btnText: TextView
     private lateinit var lockBtn: TextView
     private lateinit var params: WindowManager.LayoutParams
     private var isLocked = false
+    private var isPaused = false
     private var isBusy = false
     private var uiScale = 1.0f
     private val handler = Handler(Looper.getMainLooper())
@@ -42,8 +47,25 @@ class OverlayService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            "TOGGLE_PAUSE" -> {
+                isPaused = !isPaused
+                if (isPaused) rootView.visibility = View.GONE
+                startForegroundNotif()
+            }
+            "STOP_ALL" -> {
+                getSharedPreferences("hs_ov", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
+                startService(Intent(this, ReconnectVpnService::class.java).setAction("STOP"))
+                stopSelf()
+            }
+        }
+        return START_STICKY
+    }
+
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
         startForegroundNotif()
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
 
@@ -116,7 +138,7 @@ class OverlayService : Service() {
         var initX = 0; var initY = 0; var touchX = 0f; var touchY = 0f
         var moved = false; var wasScaling = false
 
-        val touchListener = View.OnTouchListener { _, ev ->
+        btnText.setOnTouchListener { _, ev ->
             scaleDetector.onTouchEvent(ev)
             if (scaleDetector.isInProgress || ev.pointerCount > 1) {
                 wasScaling = true
@@ -153,7 +175,6 @@ class OverlayService : Service() {
             }
         }
 
-        btnText.setOnTouchListener(touchListener)
         wm.addView(rootView, params)
         handler.post(visibilityCheckRunnable)
         handler.post(continuousWaveRunnable)
@@ -177,7 +198,7 @@ class OverlayService : Service() {
         params.x = screenW - (screenH * 0.184f).toInt()
         params.y = screenH - (screenH * 0.044f).toInt() - ovH
     }
-       private fun renderWaveText(word: String, step: Int) {
+    private fun renderWaveText(word: String, step: Int) {
         val span = SpannableString(word)
         val baseColor = Color.parseColor("#9E8A68")
         val glowColors = intArrayOf(
@@ -194,6 +215,7 @@ class OverlayService : Service() {
         btnText.setShadowLayer(8f, 0f, 0f, Color.parseColor("#AAFF9800"))
         btnText.text = span
     }
+
     private val continuousWaveRunnable = object : Runnable {
         override fun run() {
             val word = "RECONNECT"
@@ -208,6 +230,11 @@ class OverlayService : Service() {
 
     private val visibilityCheckRunnable = object : Runnable {
         override fun run() {
+            if (isPaused) {
+                if (rootView.visibility == View.VISIBLE) rootView.visibility = View.GONE
+                handler.postDelayed(this, 400)
+                return
+            }
             val hsActive = isHearthstoneForeground()
             val menuReady = ReconnectVpnService.isMenuReady
             if (hsActive && menuReady) {
@@ -271,16 +298,30 @@ class OverlayService : Service() {
             val ch = NotificationChannel(chId, "HS Reconnect", NotificationManager.IMPORTANCE_LOW)
             getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
         }
+        val pauseIntent = PendingIntent.getService(
+            this, 1, Intent(this, OverlayService::class.java).setAction("TOGGLE_PAUSE"),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val stopIntent = PendingIntent.getService(
+            this, 2, Intent(this, OverlayService::class.java).setAction("STOP_ALL"),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val pauseText = if (isPaused) (if (isRu) "Возобновить" else "Resume") else (if (isRu) "Пауза" else "Pause")
+        val stopText = if (isRu) "Выключить" else "Turn Off"
+
         val notif = Notification.Builder(this, chId)
             .setContentTitle("HS Reconnect")
-            .setContentText("Overlay active")
+            .setContentText(if (isPaused) (if (isRu) "На паузе" else "Paused") else (if (isRu) "Активен" else "Active"))
             .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .addAction(Notification.Action.Builder(null, pauseText, pauseIntent).build())
+            .addAction(Notification.Action.Builder(null, stopText, stopIntent).build())
             .build()
         startForeground(1, notif)
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        isRunning = false
         try { unregisterReceiver(concedeReceiver) } catch (_: Exception) {}
         handler.removeCallbacksAndMessages(null)
         if (::rootView.isInitialized) wm.removeView(rootView)
