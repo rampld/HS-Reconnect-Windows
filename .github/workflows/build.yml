@@ -43,11 +43,11 @@ jobs:
         working-directory: android
         run: |
           gradle assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/HS_Reconnect.apk
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/HS_Reconnect_Android.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.version }}
           name: HS Reconnect ${{ steps.ver.outputs.version }}
-          files: android/app/build/outputs/apk/debug/HS_Reconnect.apk
+          files: android/app/build/outputs/apk/debug/HS_Reconnect_Android.apk
