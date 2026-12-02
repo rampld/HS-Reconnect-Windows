@@ -15,7 +15,7 @@ class ReconnectVpnService : VpnService() {
     companion object {
         @Volatile var isMenuReady = false
         @Volatile var lastPacketTime = 0L
-        fun isHsTrafficActive(): Boolean = (System.currentTimeMillis() - lastPacketTime) < 15_000L
+        fun isHsTrafficActive(): Boolean = (System.currentTimeMillis() - lastPacketTime) < 12_000L
     }
 
     private var vpnInterface: ParcelFileDescriptor? = null
@@ -41,8 +41,15 @@ class ReconnectVpnService : VpnService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             "START" -> startVpn()
+            "RESTART" -> {
+                stopVpn()
+                startVpn()
+            }
             "RESET" -> triggerMatchReset()
-            "STOP" -> { stopVpn(); stopSelf() }
+            "STOP" -> {
+                stopVpn()
+                stopSelf()
+            }
         }
         return START_STICKY
     }
@@ -61,16 +68,29 @@ class ReconnectVpnService : VpnService() {
         if (session.dstPort in protectedPorts) return
         val now = System.currentTimeMillis()
         val matchDuration = now - session.createdAt
-        // Защита от обмана: матч шёл >= 15 сек, был реальный обмен пакетами (> 15 КБ),
-        // кнопка реконнекта не нажималась последние 5 сек, и не было спама за 8 сек
-        if (matchDuration >= 15_000L &&
-            session.bytesExchanged >= 15_000L &&
+        val battleNetAlive = tcpSessions.values.any { it.dstPort == 1119 && it.channel.isOpen }
+
+        // Защита от обмана:
+        // 1) Бой длился >= 12 сек и обменялся >= 1.5 КБ данных
+        // 2) Battle.net (1119) всё ещё онлайн (игрок не просто закрыл приложение)
+        // 3) Кнопка RECONNECT не нажималась последние 5 сек
+        if (battleNetAlive &&
+            matchDuration >= 12_000L &&
+            session.bytesExchanged >= 1_500L &&
             (now - lastManualResetTime) > 5_000L &&
             (now - lastConcedeTriggerTime) > 8_000L
         ) {
             lastConcedeTriggerTime = now
-            val intent = Intent("com.rampld.hsreconnect.CONCEDE_DETECTED").setPackage(packageName)
-            sendBroadcast(intent)
+            OverlayService.onConcedeDetected?.invoke()
+        }
+    }
+
+    private fun onSessionClosed(session: TcpSession, byClientFin: Boolean) {
+        if (session.dstPort == 1119) {
+            val stillHasBnet = tcpSessions.values.any { it.dstPort == 1119 && it.channel.isOpen }
+            if (!stillHasBnet) isMenuReady = false
+        } else if (byClientFin) {
+            checkLegitConcede(session)
         }
     }
 
@@ -112,7 +132,6 @@ class ReconnectVpnService : VpnService() {
             val payloadOffset = ihl + (((packet[ihl + 12].toInt() shr 4) and 0xF) * 4)
             val payloadLen = len - payloadOffset
 
-            // Считаем меню загруженным, когда после авторизации 1119 пошёл игровой/сервисный обмен
             if (dstPort == 1119 && payloadLen > 40) isMenuReady = true
 
             val key = "$srcPort:$dstPort"
@@ -138,9 +157,9 @@ class ReconnectVpnService : VpnService() {
 
             val session = tcpSessions[key] ?: continue
             if ((flags and 0x05) != 0) {
-                if ((flags and 0x01) != 0) checkLegitConcede(session)
                 try { session.channel.close() } catch (_: Exception) {}
                 tcpSessions.remove(key)
+                onSessionClosed(session, byClientFin = (flags and 0x01) != 0)
                 continue
             }
             if (payloadLen > 0) {
@@ -152,6 +171,7 @@ class ReconnectVpnService : VpnService() {
                 } catch (_: Exception) {
                     try { session.channel.close() } catch (_: Exception) {}
                     tcpSessions.remove(key)
+                    onSessionClosed(session, byClientFin = false)
                 }
             }
         }
@@ -173,7 +193,7 @@ class ReconnectVpnService : VpnService() {
         } finally {
             try { ch.close() } catch (_: Exception) {}
             if (tcpSessions.remove(key) != null) {
-                checkLegitConcede(session)
+                onSessionClosed(session, byClientFin = true)
                 sendTcpPacket(output, session, 0x11, session.seqToClient, session.ackToClient, ByteArray(0))
             }
         }
