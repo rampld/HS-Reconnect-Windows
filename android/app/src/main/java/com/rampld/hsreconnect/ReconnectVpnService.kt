@@ -70,10 +70,6 @@ class ReconnectVpnService : VpnService() {
         val matchDuration = now - session.createdAt
         val battleNetAlive = tcpSessions.values.any { it.dstPort == 1119 && it.channel.isOpen }
 
-        // Защита от обмана:
-        // 1) Бой длился >= 12 сек и обменялся >= 1.5 КБ данных
-        // 2) Battle.net (1119) всё ещё онлайн (игрок не просто закрыл приложение)
-        // 3) Кнопка RECONNECT не нажималась последние 5 сек
         if (battleNetAlive &&
             matchDuration >= 12_000L &&
             session.bytesExchanged >= 1_500L &&
@@ -132,7 +128,7 @@ class ReconnectVpnService : VpnService() {
             val payloadOffset = ihl + (((packet[ihl + 12].toInt() shr 4) and 0xF) * 4)
             val payloadLen = len - payloadOffset
 
-            if (dstPort == 1119 && payloadLen > 40) isMenuReady = true
+            if (payloadLen > 40) isMenuReady = true
 
             val key = "$srcPort:$dstPort"
             if ((flags and 0x02) != 0) {
