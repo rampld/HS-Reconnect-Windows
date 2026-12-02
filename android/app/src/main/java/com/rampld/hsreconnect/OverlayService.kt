@@ -402,7 +402,7 @@ class OverlayService : Service() {
                     val glottal = (2.0 * phase - 1.0) + 0.5 * kotlin.math.sin(2.0 * Math.PI * phase)
 
                     // Движение "клюва" (формантный резонанс раскрывается вверх до 1250 Гц и закрывается до 650 Гц)
-                    val beakOpen = kotlin.math.sin(Math.PI * kotlin.math.pow(p, 0.7))
+                    val beakOpen = kotlin.math.sin(Math.PI * Math.pow(p, 0.7))
                     val fFormant1 = 620.0 + 680.0 * beakOpen
                     val fFormant2 = 1450.0 + 550.0 * beakOpen
 
@@ -724,4 +724,4 @@ class OverlayService : Service() {
             try { wm.removeView(vpnDotView) } catch (_: Exception) {}
         }
     }
-}
+
