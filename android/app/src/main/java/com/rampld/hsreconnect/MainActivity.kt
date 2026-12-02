@@ -2,21 +2,21 @@ package com.rampld.hsreconnect
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.app.AppOpsManager
 import android.app.DownloadManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
-import android.net.Uri
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
-import android.os.Process
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.widget.Button
@@ -29,7 +29,7 @@ import java.net.URL
 import java.util.Locale
 
 class MainActivity : Activity() {
-    private val appVersion = "1.0.5"
+    private val appVersion = "1.0.3"
     private val githubRepo = "rampld" + "/" + "HS-reconnector"
     private val hsPackage = "com.blizzard.wtcg.hearthstone"
 
@@ -59,9 +59,13 @@ class MainActivity : Activity() {
 
         val hint = TextView(this).apply {
             text = if (isRu)
-                "1. Разрешите показ поверх окон\n2. Разрешите доступ к данным об использовании\n3. Подтвердите локальный VPN и запустите игру"
+                "1. Разрешите показ поверх окон
+2. Подтвердите локальный VPN
+3. Запустите Hearthstone"
             else
-                "1. Allow display over other apps\n2. Allow usage data access\n3. Confirm local VPN and launch Hearthstone"
+                "1. Allow display over other apps
+2. Confirm local VPN
+3. Launch Hearthstone"
             textSize = 15f
             setTextColor(Color.parseColor("#CCCCCC"))
             gravity = Gravity.CENTER
@@ -114,8 +118,8 @@ class MainActivity : Activity() {
             setPadding(32, 18, 32, 18)
             setOnClickListener {
                 getSharedPreferences("hs_ov", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
-                stopService(Intent(this@MainActivity, OverlayService::class.java))
-                startService(Intent(this@MainActivity, ReconnectVpnService::class.java).setAction("STOP"))
+                try { stopService(Intent(this@MainActivity, OverlayService::class.java)) } catch (_: Exception) {}
+                try { startService(Intent(this@MainActivity, ReconnectVpnService::class.java).setAction("STOP")) } catch (_: Exception) {}
             }
         }
 
@@ -132,6 +136,18 @@ class MainActivity : Activity() {
 
         checkForUpdates(silent = true)
     }
+
+    private fun hasActiveExternalVpn(): Boolean {
+        if (ReconnectVpnService.isVpnActive) return false
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+        if (Build.VERSION.SDK_INT >= 23) {
+            val net = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(net) ?: return false
+            return caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+        }
+        return false
+    }
+
     private fun deleteDirRecursive(dir: File?): Long {
         if (dir == null || !dir.exists()) return 0L
         var freed = 0L
@@ -149,7 +165,6 @@ class MainActivity : Activity() {
 
     private fun optimizeGame() {
         var freedBytes = deleteDirRecursive(cacheDir) + deleteDirRecursive(externalCacheDir)
-
         val dlDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
         dlDir?.listFiles()?.forEach { f ->
             if (f.name.startsWith("HS_Reconnect_Android_") && f.name.endsWith(".apk")) {
@@ -157,7 +172,6 @@ class MainActivity : Activity() {
                 if (f.delete()) freedBytes += len
             }
         }
-
         System.gc()
         val freedMb = String.format(Locale.US, "%.1f", freedBytes / (1024.0 * 1024.0))
 
@@ -170,32 +184,19 @@ class MainActivity : Activity() {
 
         if (hsInstalled) {
             val msg = if (isRu)
-                "Кэш и память очищены ($freedMb МБ).\nНажмите в открывшемся окне: Память → Очистить кэш"
+                "Кэш и память очищены ($freedMb МБ).
+Нажмите в открывшемся окне: Память -> Очистить кэш"
             else
-                "Cache & RAM cleaned ($freedMb MB).\nTap Storage → Clear cache in the opened screen"
+                "Cache & RAM cleaned ($freedMb MB).
+Tap Storage -> Clear cache in the opened screen"
             Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
             try {
-                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$hsPackage"))
-                startActivity(intent)
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$hsPackage")))
             } catch (_: Exception) {}
         } else {
-            val msg = if (isRu)
-                "Кэш приложения очищен ($freedMb МБ). Hearthstone не найден."
-            else
-                "App cache cleaned ($freedMb MB). Hearthstone not found."
+            val msg = if (isRu) "Кэш приложения очищен ($freedMb МБ). Hearthstone не найден." else "App cache cleaned ($freedMb MB). Hearthstone not found."
             Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
         }
-    }
-
-    private fun hasUsageStatsPermission(): Boolean {
-        val appOps = getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return false
-        val mode = if (Build.VERSION.SDK_INT >= 29) {
-            appOps.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), packageName)
-        } else {
-            @Suppress("DEPRECATION")
-            appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), packageName)
-        }
-        return mode == AppOpsManager.MODE_ALLOWED
     }
 
     private fun parseVersion(tag: String): List<Int> {
@@ -290,45 +291,31 @@ class MainActivity : Activity() {
         else registerReceiver(receiver, filter)
     }
 
-    private fun hasActiveExternalVpn(): Boolean {
-        if (ReconnectVpnService.isVpnActive) return false
-        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
-        if (Build.VERSION.SDK_INT >= 23) {
-            val net = cm.activeNetwork ?: return false
-            val caps = cm.getNetworkCapabilities(net) ?: return false
-            return caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-        }
-        return false
-    }
-
     private fun checkPermissionsAndStart() {
         if (!Settings.canDrawOverlays(this)) {
             startActivityForResult(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")), 102)
             return
         }
-        if (!hasUsageStatsPermission()) {
-            Toast.makeText(
-                this,
-                if (isRu) "Включите доступ к данным об использовании для HS Reconnect" else "Enable usage access for HS Reconnect",
-                Toast.LENGTH_LONG
-            ).show()
-            startActivityForResult(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS), 104)
-            return
-        }
-        val vpnIntent = VpnService.prepare(this)
+        val vpnIntent = try { VpnService.prepare(this) } catch (_: Exception) { null }
         if (vpnIntent != null) startActivityForResult(vpnIntent, 103) else launchServices()
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 102 || requestCode == 103 || requestCode == 104) checkPermissionsAndStart()
+        if (requestCode == 102 || requestCode == 103) checkPermissionsAndStart()
     }
 
     private fun launchServices() {
-        getSharedPreferences("hs_ov", MODE_PRIVATE).edit().putBoolean("enabled", true).apply()
-        startService(Intent(this, ReconnectVpnService::class.java).setAction("START"))
-        val ov = Intent(this, OverlayService::class.java)
-        if (Build.VERSION.SDK_INT >= 26) startForegroundService(ov) else startService(ov)
-        moveTaskToBack(true)
+        try {
+            getSharedPreferences("hs_ov", MODE_PRIVATE).edit().putBoolean("enabled", true).apply()
+            val ov = Intent(this, OverlayService::class.java)
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(ov) else startService(ov)
+            startService(Intent(this, ReconnectVpnService::class.java).setAction("START"))
+            Handler(Looper.getMainLooper()).postDelayed({
+                try { moveTaskToBack(true) } catch (_: Exception) {}
+            }, 250)
+        } catch (e: Exception) {
+            Toast.makeText(this, "Start error: ${e.message}", Toast.LENGTH_LONG).show()
+        }
     }
 }
