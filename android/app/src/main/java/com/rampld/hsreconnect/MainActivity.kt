@@ -24,7 +24,7 @@ import java.net.URL
 import java.util.Locale
 
 class MainActivity : Activity() {
-    private val appVersion = "1.0.2"
+    private val appVersion = "1.0.0"
     private val githubRepo = "rampld" + "/" + "HS-reconnector"
 
     private val isRu: Boolean
@@ -167,12 +167,12 @@ class MainActivity : Activity() {
             return
         }
 
-        val apkUrl = "https://github.com" + "/" + githubRepo + "/releases/download/$tag/HS_Reconnect.apk"
+        val apkUrl = "https://github.com" + "/" + githubRepo + "/releases/download/$tag/HS_Reconnect_Android.apk"
         val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         val req = DownloadManager.Request(Uri.parse(apkUrl))
-            .setTitle("HS Reconnect $tag")
+            .setTitle("HS Reconnect Android $tag")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "HS_Reconnect_$tag.apk")
+            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "HS_Reconnect_Android_$tag.apk")
 
         val downloadId = dm.enqueue(req)
         Toast.makeText(this, if (isRu) "Загрузка началась (см. шторку)..." else "Downloading in notification bar...", Toast.LENGTH_SHORT).show()
