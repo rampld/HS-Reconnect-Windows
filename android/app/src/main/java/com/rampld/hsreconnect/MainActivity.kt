@@ -40,6 +40,21 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        val prefs = getSharedPreferences("hs_ov", MODE_PRIVATE)
+        val lastCrash = prefs.getString("last_crash", null)
+        if (!lastCrash.isNullOrEmpty()) {
+            prefs.edit().remove("last_crash").apply()
+            AlertDialog.Builder(this)
+                .setTitle("Crash Report")
+                .setMessage(lastCrash)
+                .setPositiveButton("OK", null)
+                .show()
+        }
+        Thread.setDefaultUncaughtExceptionHandler { _, e ->
+            prefs.edit().putString("last_crash", android.util.Log.getStackTraceString(e)).commit()
+            android.os.Process.killProcess(android.os.Process.myPid())
+        }
+
         if (Build.VERSION.SDK_INT >= 33) {
             requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 101)
         }
