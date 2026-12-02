@@ -20,36 +20,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
-      - name: Generate Clean Manifest
-        run: |
-          python3 -c '
-          c = chr(58)
-          xml = f"""<?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns{c}android="http{c}//://android.com">
-              <uses-permission android{c}name="android.permission.INTERNET" />
-              <uses-permission android{c}name="android.permission.SYSTEM_ALERT_WINDOW" />
-              <uses-permission android{c}name="android.permission.FOREGROUND_SERVICE" />
-              <uses-permission android{c}name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-              <uses-permission android{c}name="android.permission.POST_NOTIFICATIONS" />
-              <application android{c}label="HS Reconnect" android{c}theme="@android{c}style/Theme.Material.NoActionBar">
-                  <activity android{c}name=".MainActivity" android{c}exported="true">
-                      <intent-filter>
-                          <action android{c}name="android.intent.action.MAIN" />
-                          <category android{c}name="android.intent.category.LAUNCHER" />
-                      </intent-filter>
-                  </activity>
-                  <service android{c}name=".OverlayService" android{c}exported="false" android{c}foregroundServiceType="specialUse">
-                      <property android{c}name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android{c}value="Game floating overlay button" />
-                  </service>
-                  <service android{c}name=".ReconnectVpnService" android{c}exported="false" android{c}permission="android.permission.BIND_VPN_SERVICE">
-                      <intent-filter>
-                          <action android{c}name="android.net.VpnService" />
-                      </intent-filter>
-                  </service>
-              </application>
-          </manifest>"""
-          open("app/src/main/AndroidManifest.xml", "w").write(xml)
-          '
+      - name: Write Clean Manifest
+        run: echo "PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz4KPG1hbmlmZXN0IHhtbG5zOmFuZHJvaWQ9Imh0dHA6Ly9zY2hlbWFzLmFuZHJvaWQuY29tL2Fway9yZXMvYW5kcm9pZCI+CiAgICA8dXNlcy1wZXJtaXNzaW9uIGFuZHJvaWQ6bmFtZT0iYW5kcm9pZC5wZXJtaXNzaW9uLklOVEVSTkVUIiAvPgogICAgPHVzZXMtcGVybWlzc2lvbiBhbmRyb2lkOm5hbWU9ImFuZHJvaWQucGVybWlzc2lvbi5TWVNURU1fQUxFUlRfV0lORE9XIiAvPgogICAgPHVzZXMtcGVybWlzc2lvbiBhbmRyb2lkOm5hbWU9ImFuZHJvaWQucGVybWlzc2lvbi5GT1JFR1JPVU5EX1NFUlZJQ0UiIC8+CiAgICA8dXNlcy1wZXJtaXNzaW9uIGFuZHJvaWQ6bmFtZT0iYW5kcm9pZC5wZXJtaXNzaW9uLkZPUkVHUk9VTkRfU0VSVklDRV9TUEVDSUFMX1VTRSIgLz4KICAgIDx1c2VzLXBlcm1pc3Npb24gYW5kcm9pZDpuYW1lPSJhbmRyb2lkLnBlcm1pc3Npb24uUE9TVF9OT1RJRklDQVRJT05TIiAvPgogICAgPGFwcGxpY2F0aW9uIGFuZHJvaWQ6bGFiZWw9IkhTIFJlY29ubmVjdCIgYW5kcm9pZDp0aGVtZT0iQGFuZHJvaWQ6c3R5bGUvVGhlbWUuTWF0ZXJpYWwuTm9BY3Rpb25CYXIiPgogICAgICAgIDxhY3Rpdml0eSBhbmRyb2lkOm5hbWU9Ii5NYWluQWN0aXZpdHkiIGFuZHJvaWQ6ZXhwb3J0ZWQ9InRydWUiPgogICAgICAgICAgICA8aW50ZW50LWZpbHRlcj4KICAgICAgICAgICAgICAgIDxhY3Rpb24gYW5kcm9pZDpuYW1lPSJhbmRyb2lkLmludGVudC5hY3Rpb24uTUFJTiIgLz4KICAgICAgICAgICAgICAgIDxjYXRlZ29yeSBhbmRyb2lkOm5hbWU9ImFuZHJvaWQuaW50ZW50LmNhdGVnb3J5LkxBVU5DSEVSIiAvPgogICAgICAgICAgICA8L2ludGVudC1maWx0ZXI+CiAgICAgICAgPC9hY3Rpdml0eT4KICAgICAgICA8c2VydmljZSBhbmRyb2lkOm5hbWU9Ii5PdmVybGF5U2VydmljZSIgYW5kcm9pZDpleHBvcnRlZD0iZmFsc2UiIGFuZHJvaWQ6Zm9yZWdyb3VuZFNlcnZpY2VUeXBlPSJzcGVjaWFsVXNlIj4KICAgICAgICAgICAgPHByb3BlcnR5IGFuZHJvaWQ6bmFtZT0iYW5kcm9pZC5hcHAuUFJPUEVSVFlfU1BFQ0lBTF9VU0VfRkdTX1NVQlRZUEUiIGFuZHJvaWQ6dmFsdWU9IkdhbWUgZmxvYXRpbmcgb3ZlcmxheSBidXR0b24iIC8+CiAgICAgICAgPC9zZXJ2aWNlPgogICAgICAgIDxzZXJ2aWNlIGFuZHJvaWQ6bmFtZT0iLlJlY29ubmVjdFZwblNlcnZpY2UiIGFuZHJvaWQ6ZXhwb3J0ZWQ9ImZhbHNlIiBhbmRyb2lkOnBlcm1pc3Npb249ImFuZHJvaWQucGVybWlzc2lvbi5CSU5EX1ZQTl9TRVJWSUNFIj4KICAgICAgICAgICAgPGludGVudC1maWx0ZXI+CiAgICAgICAgICAgICAgICA8YWN0aW9uIGFuZHJvaWQ6bmFtZT0iYW5kcm9pZC5uZXQuVnBuU2VydmljZSIgLz4KICAgICAgICAgICAgPC9pbnRlbnQtZmlsdGVyPgogICAgICAgIDwvc2VydmljZT4KICAgIDwvYXBwbGljYXRpb24+CjwvbWFuaWZlc3Q+" | base64 -d > app/src/main/AndroidManifest.xml
       - run: gradle assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
