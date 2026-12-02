@@ -1,4 +1,4 @@
-name: Build and Release
+﻿name: Build and Release
 on:
   push:
     paths:
@@ -42,6 +42,9 @@ jobs:
           os.makedirs("app/src/main/res/layout", exist_ok=True)
           os.makedirs("app/src/main/res/xml", exist_ok=True)
 
+          def fix(s):
+              return s.replace("XNS", "xmlns" + c + "android").replace("XTOOLS", "xmlns" + c + "tools").replace("XHTTP", "http" + c).replace("XA", "android" + c).replace("XT", "tools" + c).replace("XRES", "@android" + c).lstrip()
+
           w_layout = """<?xml version="1.0" encoding="utf-8"?>
           <LinearLayout XNS="XHTTP//://android.com"
               XAid="@+id/widget_root"
@@ -67,10 +70,8 @@ jobs:
                   XAtextSize="12sp"
                   XAtextStyle="bold"
                   XApaddingTop="2dp" />
-          </LinearLayout>
-          """
-          w_layout = w_layout.replace("XNS", "xmlns" + c + "android").replace("XHTTP", "http" + c).replace("XA", "android" + c)
-          open("app/src/main/res/layout/widget_hs.xml", "w").write(w_layout.lstrip())
+          </LinearLayout>"""
+          open("app/src/main/res/layout/widget_hs.xml", "w").write(fix(w_layout))
 
           w_info = """<?xml version="1.0" encoding="utf-8"?>
           <appwidget-provider XNS="XHTTP//://android.com"
@@ -78,10 +79,8 @@ jobs:
               XAminHeight="40dp"
               XAupdatePeriodMillis="0"
               XAinitialLayout="@layout/widget_hs"
-              XAresizeMode="horizontal|vertical" />
-          """
-          w_info = w_info.replace("XNS", "xmlns" + c + "android").replace("XHTTP", "http" + c).replace("XA", "android" + c)
-          open("app/src/main/res/xml/hs_widget_info.xml", "w").write(w_info.lstrip())
+              XAresizeMode="horizontal|vertical" />"""
+          open("app/src/main/res/xml/hs_widget_info.xml", "w").write(fix(w_info))
 
           manifest = """<?xml version="1.0" encoding="utf-8"?>
           <manifest XNS="XHTTP//://android.com" XTOOLS="XHTTP//://android.com">
@@ -125,11 +124,8 @@ jobs:
                       <meta-data XAname="android.appwidget.provider" XAresource="@xml/hs_widget_info" />
                   </receiver>
               </application>
-          </manifest>
-          """
-          manifest = manifest.replace("XNS", "xmlns" + c + "android").replace("XTOOLS", "xmlns" + c + "tools")
-          manifest = manifest.replace("XHTTP", "http" + c).replace("XA", "android" + c).replace("XT", "tools" + c).replace("XRES", "@android" + c)
-          open("app/src/main/AndroidManifest.xml", "w").write(manifest.lstrip())
+          </manifest>"""
+          open("app/src/main/AndroidManifest.xml", "w").write(fix(manifest))
           '
 
       - name: Build APK
