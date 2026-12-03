@@ -66,7 +66,9 @@
 
 Кнопку `RECONNECT` можно свободно **перетаскивать в любое удобное место экрана** (правой кнопкой мыши на ПК или зажатием пальца на Android) и **закрепить замочком `🔒`**, чтобы случайно не сдвинуть её во время напряжённого хода:
 
-https://raw.githubusercontent.com/rampld/HS-Reconnect-Windows-Android/main/hs_drag_demo.mp4
+<p align="center">
+  <img src="hs_drag_demo.gif" alt="HS Reconnect Drag & Lock" width="880">
+</p>
 
 ---
 
@@ -125,4 +127,6 @@ Found a bug, crash, or have a feature suggestion? Contact the developer directly
 
 You can freely **drag the `RECONNECT` button anywhere on the screen** (Right-Click drag on Windows or touch-drag on Android) and **lock its position with the `🔒` button** so you never move it by accident during a match:
 
-https://raw.githubusercontent.com/rampld/HS-Reconnect-Windows-Android/main/hs_drag_demo.mp4
+<p align="center">
+  <img src="hs_drag_demo.gif" alt="HS Reconnect Drag & Lock" width="880">
+</p>
