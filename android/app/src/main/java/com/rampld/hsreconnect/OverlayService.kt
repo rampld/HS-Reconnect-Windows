@@ -762,7 +762,7 @@ class OverlayService : Service() {
         Thread {
             try {
                 val localVer = packageManager.getPackageInfo(packageName, 0).versionName ?: return@Thread
-                val repo = "rampld" + "/" + "HS-reconnector"
+                val repo = "rampld" + "/" + "HS-Reconnect-Windows-Android"
                 val url = URL("https://github.com" + "/" + repo + "/releases/latest")
                 val conn = (url.openConnection() as HttpURLConnection).apply {
                     instanceFollowRedirects = true
