@@ -51,6 +51,9 @@ class OverlayService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var waveStep = -3
     private var menuLoadedTime = 0L
+    private var serviceStartTime = 0L
+    private var lastHsSeenTime = 0L
+    private var hasSeenHsInSession = false
     private var lastForegroundPkg = ""
 
     private val isRu: Boolean
@@ -91,6 +94,8 @@ class OverlayService : Service() {
     override fun onCreate() {
         super.onCreate()
         isRunning = true
+        serviceStartTime = System.currentTimeMillis()
+        lastHsSeenTime = serviceStartTime
         onConcedeDetected = {
             handler.post {
                 if (!isBusy && rootView.visibility == View.VISIBLE) {
@@ -600,6 +605,21 @@ class OverlayService : Service() {
             val inForeground = isHearthstoneInForeground()
             val hsActive = ReconnectVpnService.isHsTrafficActive()
             val menuReady = ReconnectVpnService.isMenuReady
+
+            val now = System.currentTimeMillis()
+            if (hsActive || (inForeground && menuReady)) {
+                hasSeenHsInSession = true
+                lastHsSeenTime = now
+            } else if (enabled && vpnOk) {
+                // Если игрок закрыл Hearthstone (нет активности игры > 45 сек после игры, или > 3 мин после старта) -> полностью выключаем оверлей и VPN
+                val idleTimeout = if (hasSeenHsInSession) 45_000L else 180_000L
+                if (now - lastHsSeenTime > idleTimeout) {
+                    getSharedPreferences("hs_ov", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
+                    try { startService(Intent(this@OverlayService, ReconnectVpnService::class.java).setAction("STOP")) } catch (_: Exception) {}
+                    stopSelf()
+                    return
+                }
+            }
 
             if (inForeground && enabled && !vpnOk) {
                 if (vpnDotView.visibility != View.VISIBLE) {
