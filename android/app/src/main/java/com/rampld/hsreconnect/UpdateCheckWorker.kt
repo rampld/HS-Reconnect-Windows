@@ -18,7 +18,7 @@ class UpdateCheckWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, pa
         try {
             val pm = applicationContext.packageManager
             val localVer = pm.getPackageInfo(applicationContext.packageName, 0).versionName ?: return Result.success()
-            val repo = "rampld" + "/" + "HS-reconnector"
+            val repo = "rampld" + "/" + "HS-Reconnect-Windows-Android"
             val url = URL("https://github.com" + "/" + repo + "/releases/latest")
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = true
