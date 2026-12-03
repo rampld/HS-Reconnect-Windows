@@ -184,7 +184,7 @@ def download_and_replace(url: str, root):
             f'taskkill /F /IM "{OVERLAY_EXE}" > nul 2>&1',
             "timeout /t 1 /nobreak > nul",
             f'move /Y "{tmp_exe}" "{target_exe}" > nul',
-            f'schtasks /Run /TN "HS_Reconnect_Auto" > nul 2>&1 || start "" "{target_exe}"',
+            f'explorer.exe "{target_exe}"',
             'del "%~f0"',
         ]
         with open(bat_path, "wb") as f:
