@@ -1,4 +1,4 @@
-﻿import base64
+import base64
 import os
 import re
 import shutil
@@ -57,7 +57,7 @@ def build_executables():
     pyi = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile", "--windowed"]
     icon_arg = [f"--icon={ICON_PATH}"] if os.path.exists(ICON_PATH) else []
 
-    subprocess.run(pyi + ["--name=overlay"] + icon_arg + ["overlay.py"], cwd=BASE_DIR, check=True)
+    subprocess.run(pyi + ["--paths=.", "--hidden-import=updater", "--hidden-import=bg_tracker", "--hidden-import=network", "--hidden-import=i18n", "--hidden-import=config", "--name=overlay"] + icon_arg + ["overlay.py"], cwd=BASE_DIR, check=True)
 
     overlay_exe = os.path.join(DIST_DIR, "overlay.exe")
     ota_bin = os.path.join(DIST_DIR, "hs_overlay_ota.bin")
