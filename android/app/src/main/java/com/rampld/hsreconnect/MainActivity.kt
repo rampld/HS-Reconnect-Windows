@@ -20,6 +20,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -141,6 +142,26 @@ class MainActivity : Activity() {
             }
         }
 
+        val glowCheck = CheckBox(this).apply {
+            text = if (isRu) "Подсветка кнопки RECONNECT" else "RECONNECT Button Glow"
+            textSize = 14f
+            setTextColor(Color.parseColor("#E0E0E0"))
+            isChecked = prefs.getBoolean("glow_enabled", true)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("glow_enabled", checked).apply()
+            }
+        }
+
+        val concedeCheck = CheckBox(this).apply {
+            text = if (isRu) "Уведомление-шутка при сдаче" else "Concede Joke Notification"
+            textSize = 14f
+            setTextColor(Color.parseColor("#E0E0E0"))
+            isChecked = prefs.getBoolean("concede_joke", true)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("concede_joke", checked).apply()
+            }
+        }
+
         root.addView(title)
         root.addView(hint)
         root.addView(startBtn)
@@ -150,6 +171,9 @@ class MainActivity : Activity() {
         root.addView(updateBtn)
         root.addView(TextView(this).apply { height = 20 })
         root.addView(stopBtn)
+        root.addView(TextView(this).apply { height = 24 })
+        root.addView(glowCheck)
+        root.addView(concedeCheck)
         val scroll = ScrollView(this).apply { isFillViewport = true; setBackgroundColor(Color.parseColor("#181818")); addView(root) }
         setContentView(scroll)
 
