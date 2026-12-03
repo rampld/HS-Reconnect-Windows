@@ -1,11 +1,11 @@
-﻿import ctypes
+import ctypes
 from ctypes import wintypes
 import os
 import sys
 
 APP_NAME = "HS Reconnect"
-APP_VERSION = "1.0.17"
-GITHUB_REPO = "rampld/HS-reconnector"
+APP_VERSION = "1.0.20"
+GITHUB_REPO = "rampld/HS-Reconnect-Windows-Android"
 PROCESS_NAME = "Hearthstone.exe"
 INSTALL_DIR = r"C:\Program Files\HS Reconnect"
 OVERLAY_EXE = "overlay.exe"
