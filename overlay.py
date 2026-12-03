@@ -24,6 +24,7 @@ from i18n import tr
 from network import close_game_match_connections
 from updater import check_for_updates, show_windows_toast
 from bg_tracker import BgBoardTracker
+from settings_ui import open_settings_dialog
 
 
 def enable_dpi_awareness():
@@ -135,8 +136,10 @@ class ReconnectOverlay:
         self.is_locked = self.config.get("locked", False)
         default_anim = "rainbow" if self.config.get("glow_enabled", True) else "white_static"
         self.anim_mode = self.config.get("anim_mode", default_anim)
-        if self.anim_mode not in ("rainbow", "gold_wave", "pulse", "white_static", "cream_static"):
+        if self.anim_mode not in ("rainbow", "gold_wave", "pulse", "white_static", "cream_static", "custom_static"):
             self.anim_mode = "rainbow"
+        self.custom_color = self.config.get("custom_color", "#00e5ff")
+        self.settings_win = None
         self.concede_joke = self.config.get("concede_joke", True)
         self.experimental_features = self.config.get("experimental_features", False)
         self.rel_x = self.config.get("rel_x", None)
@@ -212,8 +215,8 @@ class ReconnectOverlay:
         self.root.after(1500, self.run_rainbow_step, 0)
 
     def run_rainbow_step(self, step: int):
-        if self.anim_mode in ("white_static", "cream_static"):
-            static_col = "#ffffff" if self.anim_mode == "white_static" else "#f5e6c8"
+        if self.anim_mode in ("white_static", "cream_static", "custom_static"):
+            static_col = "#ffffff" if self.anim_mode == "white_static" else ("#f5e6c8" if self.anim_mode == "cream_static" else self.custom_color)
             if len(self.letter_ids) != len("RECONNECT"):
                 self.render_button_text("RECONNECT", static_col)
             else:
@@ -304,18 +307,7 @@ class ReconnectOverlay:
             pystray.MenuItem(lambda it: tr("tray_resume") if self.is_paused else tr("tray_pause"), lambda i, it: self.root.after(0, self.toggle_pause)),
             pystray.MenuItem(tr("tray_reset"), lambda i, it: self.root.after(0, self.reset_position)),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem(
-                "\u0410\u043d\u0438\u043c\u0430\u0446\u0438\u044f \u043a\u043d\u043e\u043f\u043a\u0438",
-                pystray.Menu(
-                    pystray.MenuItem("\u0420\u0430\u0434\u0443\u0436\u043d\u044b\u0439 \u043f\u0435\u0440\u0435\u043b\u0438\u0432", lambda i, it: self.root.after(0, lambda: self.set_anim_mode("rainbow")), checked=lambda it: self.anim_mode == "rainbow", radio=True),
-                    pystray.MenuItem("\u0417\u043e\u043b\u043e\u0442\u0430\u044f \u0432\u043e\u043b\u043d\u0430 (HS)", lambda i, it: self.root.after(0, lambda: self.set_anim_mode("gold_wave")), checked=lambda it: self.anim_mode == "gold_wave", radio=True),
-                    pystray.MenuItem("\u0417\u043e\u043b\u043e\u0442\u0430\u044f \u043f\u0443\u043b\u044c\u0441\u0430\u0446\u0438\u044f", lambda i, it: self.root.after(0, lambda: self.set_anim_mode("pulse")), checked=lambda it: self.anim_mode == "pulse", radio=True),
-                    pystray.MenuItem("\u0421\u0442\u0430\u0442\u0438\u0447\u043d\u0430\u044f \u0431\u0435\u043b\u0430\u044f (\u043a\u0430\u043a \u0432 \u0438\u0433\u0440\u0435)", lambda i, it: self.root.after(0, lambda: self.set_anim_mode("white_static")), checked=lambda it: self.anim_mode == "white_static", radio=True),
-                    pystray.MenuItem("\u0421\u0442\u0430\u0442\u0438\u0447\u043d\u0430\u044f \u043a\u0440\u0435\u043c\u043e\u0432\u0430\u044f", lambda i, it: self.root.after(0, lambda: self.set_anim_mode("cream_static")), checked=lambda it: self.anim_mode == "cream_static", radio=True),
-                )
-            ),
-            pystray.MenuItem("Шутка при сдаче", lambda i, it: self.root.after(0, self.toggle_concede_joke), checked=lambda it: self.concede_joke),
-            pystray.MenuItem("Включить экспериментальные функции", lambda i, it: self.root.after(0, self.toggle_experimental), checked=lambda it: self.experimental_features),
+            pystray.MenuItem("\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438...", lambda i, it: self.root.after(0, lambda: open_settings_dialog(self))),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem(tr("tray_exit"), lambda i, it: self.root.after(0, self.quit_app)),
         )
@@ -489,7 +481,7 @@ class ReconnectOverlay:
         os.makedirs(APPDATA_DIR, exist_ok=True)
         try:
             with open(CONFIG_FILE, "w", encoding="utf-8") as f:
-                json.dump({"rel_x": self.rel_x, "rel_y": self.rel_y, "locked": self.is_locked, "welcomed": self.config.get("welcomed", False), "notified_tag": self.config.get("notified_tag", ""), "anim_mode": self.anim_mode, "glow_enabled": self.anim_mode not in ("white_static", "cream_static"), "concede_joke": self.concede_joke, "experimental_features": self.experimental_features}, f, indent=4)
+                json.dump({"rel_x": self.rel_x, "rel_y": self.rel_y, "locked": self.is_locked, "welcomed": self.config.get("welcomed", False), "notified_tag": self.config.get("notified_tag", ""), "anim_mode": self.anim_mode, "custom_color": self.custom_color, "glow_enabled": self.anim_mode not in ("white_static", "cream_static"), "concede_joke": self.concede_joke, "experimental_features": self.experimental_features}, f, indent=4)
         except Exception: pass
 
     def toggle_lock(self):
