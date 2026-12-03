@@ -1,6 +1,7 @@
 package com.rampld.hsreconnect
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.AlertDialog
 import android.app.DownloadManager
 import android.content.BroadcastReceiver
@@ -231,16 +232,39 @@ class MainActivity : Activity() {
     }
 
     private fun optimizeGame() {
-        var freedBytes = deleteDirRecursive(cacheDir) + deleteDirRecursive(externalCacheDir)
+        val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val memBefore = ActivityManager.MemoryInfo()
+        am?.getMemoryInfo(memBefore)
+
+        // 1. Очищаем собственный кэш и старые APK
+        var freedCacheBytes = deleteDirRecursive(cacheDir) + deleteDirRecursive(externalCacheDir)
         val dlDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
         dlDir?.listFiles()?.forEach { f ->
             if (f.name.startsWith("HS_Reconnect_Android_") && f.name.endsWith(".apk")) {
                 val len = f.length()
-                if (f.delete()) freedBytes += len
+                if (f.delete()) freedCacheBytes += len
             }
         }
+
+        // 2. Выгружаем лишние фоновые процессы для освобождения ОЗУ под Hearthstone
+        try {
+            val installed = packageManager.getInstalledApplications(0)
+            for (app in installed) {
+                val pkg = app.packageName
+                if (pkg != packageName && pkg != hsPackage && !pkg.startsWith("com.android.") && !pkg.startsWith("android")) {
+                    try { am?.killBackgroundProcesses(pkg) } catch (_: Exception) {}
+                }
+            }
+        } catch (_: Exception) {}
+
+        System.runFinalization()
         System.gc()
-        val freedMb = String.format(Locale.US, "%.1f", freedBytes / (1024.0 * 1024.0))
+
+        val memAfter = ActivityManager.MemoryInfo()
+        am?.getMemoryInfo(memAfter)
+        val freedRamMb = ((memAfter.availMem - memBefore.availMem) / (1024.0 * 1024.0)).coerceAtLeast(0.0)
+        val availRamGb = String.format(Locale.US, "%.1f", memAfter.availMem / (1024.0 * 1024.0 * 1024.0))
+        val freedCacheMb = String.format(Locale.US, "%.1f", freedCacheBytes / (1024.0 * 1024.0))
 
         val hsInstalled = try {
             packageManager.getPackageInfo(hsPackage, 0)
@@ -250,16 +274,42 @@ class MainActivity : Activity() {
         }
 
         if (hsInstalled) {
+            val title = if (isRu) "Оптимизация завершена" else "Optimization Complete"
             val msg = if (isRu)
-                "Кэш и память очищены ($freedMb МБ).\nНажмите в открывшемся окне: Память -> Очистить кэш"
+                "• Освобождено ОЗУ: ${String.format(Locale.US, "%.0f", freedRamMb)} МБ (свободно $availRamGb ГБ)
+" +
+                "• Удалено временных файлов: $freedCacheMb МБ
+
+" +
+                "Android запрещает удалять кэш других игр автоматически. Нажмите «Очистить кэш HS», а в открывшемся окне выберите:
+Память → Очистить кэш (НЕ нажимайте «Очистить данные»!)."
             else
-                "Cache & RAM cleaned ($freedMb MB).\nTap Storage -> Clear cache in the opened screen"
-            Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-            try {
-                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$hsPackage")))
-            } catch (_: Exception) {}
+                "• RAM freed: ${String.format(Locale.US, "%.0f", freedRamMb)} MB ($availRamGb GB free)
+" +
+                "• Temp files removed: $freedCacheMb MB
+
+" +
+                "Android restricts apps from clearing another app's cache directly. Tap \"Open HS Storage\", then select:
+Storage → Clear cache (do NOT tap Clear data!)."
+
+            AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage(msg)
+                .setPositiveButton(if (isRu) "Очистить кэш HS" else "Open HS Storage") { _, _ ->
+                    try {
+                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$hsPackage")))
+                    } catch (_: Exception) {}
+                }
+                .setNeutralButton(if (isRu) "Запустить игру" else "Launch Game") { _, _ ->
+                    packageManager.getLaunchIntentForPackage(hsPackage)?.let { startActivity(it) }
+                }
+                .setNegativeButton(if (isRu) "Закрыть" else "Close", null)
+                .show()
         } else {
-            val msg = if (isRu) "Кэш приложения очищен ($freedMb МБ). Hearthstone не найден." else "App cache cleaned ($freedMb MB). Hearthstone not found."
+            val msg = if (isRu)
+                "Освобождено ОЗУ: ${String.format(Locale.US, "%.0f", freedRamMb)} МБ (свободно $availRamGb ГБ). Hearthstone не установлен."
+            else
+                "RAM freed: ${String.format(Locale.US, "%.0f", freedRamMb)} MB ($availRamGb GB free). Hearthstone not installed."
             Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
         }
     }
