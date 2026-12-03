@@ -14,13 +14,13 @@
 
 ### 💻 Установка и возможности (Windows)
 1. Перейдите на **[страницу релиза](https://github.com/rampld/HS-reconnector/releases/latest)**, скачайте **`HS_Reconnect_Windows.exe`** и запустите от имени администратора.
-2. Запустите ярлык **HS Reconnect** на Рабочем столе (программа автоматически добавится в автозагрузку Windows).
+2. Запустите ярлык **HS Reconnect** на Рабочем столе (программа автоматически добавится в автозагрузку Windows и один раз покажет подтверждение готовности).
 3. Откройте **Hearthstone** — кнопка `RECONNECT` появится над рамкой золота после загрузки главного меню и автоматически скроется при выходе из игры.
 
 * **Левая кнопка мыши (ЛКМ)** — мгновенный реконнект текущего матча без разрыва Battle.net.
 * **Правая кнопка мыши (ПКМ, зажать и тащить)** — переместить кнопку в любое удобное место (`🔓` / `🔒` — зафиксировать позицию).
 * **Ctrl + Средняя кнопка мыши (СКМ)** — закрыть оверлей (повторный запуск через **Пуск → HS Reconnect**).
-* **Автообновление и резервный DNS** — при запуске программа сама проверяет свежие релизы на GitHub (включая резервную проверку через DNS-over-HTTPS) и предлагает обновиться.
+* **Уведомления в Центре уведомлений Windows** — программа в фоне проверяет новые релизы на GitHub (включая резервную проверку через DNS-over-HTTPS) и присылает системное уведомление при выходе обновления.
 
 ### 📱 Установка и возможности (Android)
 1. Перейдите на **[страницу релиза](https://github.com/rampld/HS-reconnector/releases/latest)**, скачайте **`HS_Reconnect_Android.apk`** и установите на смартфон или эмулятор (совместимо со всеми устройствами от **2019 года выпуска**, **Android 9.0 – 15**, 32-bit и 64-bit, а также BlueStacks / LDPlayer).
@@ -32,17 +32,20 @@
 
 * **Короткое нажатие по кнопке `RECONNECT`** — мгновенный реконнект текущего матча.
 * **Круглый индикатор статуса (справа от значка друзей):**
-  * 🟢 **Ярко-зелёный** — реконнектор активен и готов к работе (нажатие запускает анимацию и забавный звук утки 🦆 без перезагрузки моста).
+  * 🟢 **Ярко-зелёный** — реконнектор активен и готов к работе (нажатие запускает пружинящую анимацию и забавный звук утки 🦆 без перезагрузки моста).
   * 🔴 **Ярко-красный** — реконнектор приостановлен из-за включения стороннего VPN (например, когда вы включали VPN для Telegram во время матча). Нажатие на красный кружок прямо поверх игры в 1 тап возвращает канал реконнектору.
 * **Перетаскивание 1 пальцем** — плавное перемещение кнопки `RECONNECT` и круглого индикатора в любое место экрана (когда замок открыт `🔓`).
 * **Щипок / разведение 2 пальцами** — изменение размера кнопки `RECONNECT` (при открытом замке `🔓`).
-* **Умное скрытие при сворачивании** — при переключении из игры на любое другое приложение или рабочий стол кнопки автоматически скрываются и снова появляются при возврате в Hearthstone.
+* **Умное энергосбережение и автовыключение:**
+  * Приложение **не запускается само** при включении/перезагрузке телефона и не тратит батарею в простое.
+  * При полном закрытии **Hearthstone** оверлей и локальный VPN-мост автоматически выключаются и убирают уведомление из шторки.
+  * При переключении из игры на другое приложение или рабочий стол кнопки скрываются и снова появляются при возврате в игру.
+* **Push-уведомления об обновлениях (`WorkManager`)** — даже когда оверлей выключен, лёгкий фоновый планировщик проверяет новые релизы и присылает уведомление *«Вышло новое обновление — нажми, чтобы установить»*.
 * **Кнопка «ОПТИМИЗИРОВАТЬ ИГРУ»** — очищает кэш приложения, удаляет старые установочные `.apk`, освобождает оперативную память и открывает настройки хранилища Hearthstone для быстрой очистки игрового кэша без удаления патчей.
-* **Автозапуск, автообновление и управление в шторке** — поддержка автоматического запуска после перезагрузки телефона, удобное обновление поверх старой версии и кнопки **«Пауза»**, **«Перезагрузка»** и **«Выключить»** в уведомлении.
+* **Управление в шторке уведомлений** — быстрые кнопки **«Пауза»**, **«Перезагрузка»** и **«Выключить»**.
 
 > 💡 **Рекомендации для Samsung, Xiaomi, POCO, Huawei:**
 > * Чтобы система не закрывала оверлей во время длинной партии, откройте *Настройки → Приложения → HS Reconnect → Батарея (Контроль активности)* и выберите **«Нет ограничений»**.
-> * Для автоматического запуска после перезагрузки на Xiaomi / POCO включите *Настройки → Приложения → Разрешения → Автозапуск → HS Reconnect*.
 
 ---
 
@@ -56,13 +59,13 @@ A lightweight and smart overlay utility for instant match reconnection in **Hear
 
 ### 💻 Windows Installation & Features
 1. Open the **[Releases page](https://github.com/rampld/HS-reconnector/releases/latest)**, download **`HS_Reconnect_Windows.exe`**, and run it as Administrator.
-2. Launch the **HS Reconnect** shortcut on your Desktop (it automatically registers in Windows Startup).
+2. Launch the **HS Reconnect** shortcut on your Desktop (it automatically registers in Windows Startup and shows a one-time ready confirmation).
 3. Open **Hearthstone** — the `RECONNECT` button will appear above the gold frame once the main menu loads and will hide automatically when you exit the game.
 
 * **Left-Click (LMB)** — instantly reconnect the current match without dropping Battle.net.
 * **Right-Click (RMB, hold & drag)** — move the button anywhere on screen (`🔓` / `🔒` — lock position).
 * **Ctrl + Middle-Click (MMB)** — close the overlay (relaunch anytime via **Start Menu → HS Reconnect**).
-* **Auto-Update with DoH Fallback** — automatically checks for new releases on startup (including DNS-over-HTTPS fallback).
+* **Windows Action Center Notifications** — checks for new GitHub releases in the background (with DNS-over-HTTPS fallback) and sends a native Windows toast notification when an update is available.
 
 ### 📱 Android Installation & Features
 1. Open the **[Releases page](https://github.com/rampld/HS-reconnector/releases/latest)**, download **`HS_Reconnect_Android.apk`**, and install it on your smartphone or emulator (compatible with all Android devices since **2019**, **Android 9.0 – 15**, 32-bit & 64-bit, plus BlueStacks / LDPlayer).
@@ -78,10 +81,13 @@ A lightweight and smart overlay utility for instant match reconnection in **Hear
   * 🔴 **Bright Red** — reconnector is paused because a third-party VPN is active (e.g., when switching to a VPN for messaging mid-match). Tap the red circle right over the game to reclaim the VPN slot in one tap.
 * **1-Finger Drag** — smoothly move both the `RECONNECT` button and the status circle anywhere on screen (while unlocked `🔓`).
 * **2-Finger Pinch / Spread** — resize the `RECONNECT` button (while unlocked `🔓`).
-* **Smart Auto-Hide on App Switch** — hides cleanly when switching to any other app or the home screen and reappears automatically upon returning to Hearthstone.
+* **Smart Battery Saving & Auto-Shutdown:**
+  * Does **not** auto-start on device boot, ensuring zero idle battery drain.
+  * Automatically shuts down the overlay and local VPN bridge and clears the notification once **Hearthstone** is closed.
+  * Hides cleanly when switching to another app or the home screen and reappears automatically upon returning to the game.
+* **Update Push Notifications (`WorkManager`)** — even when the overlay is turned off, a lightweight background worker checks for new releases and sends a *"New update available — tap to install"* notification.
 * **"OPTIMIZE GAME" button** — clears app cache, removes old downloaded `.apk` installers, frees up RAM, and opens Hearthstone's storage settings so you can clear game cache in one tap without redownloading patches.
-* **Auto-Start, OTA Updates & Notification Controls** — automatically restarts after device reboot, supports seamless in-place updates, and provides quick **Pause**, **Restart**, and **Turn Off** actions in the notification shade.
+* **Notification Shade Controls** — quick **Pause**, **Restart**, and **Turn Off** actions.
 
 > 💡 **Tips for Samsung, Xiaomi, POCO, Huawei users:**
 > * To prevent the system from killing the overlay during long matches, go to *Settings → Apps → HS Reconnect → Battery* and select **"Unrestricted"**.
-> * To enable auto-start after reboot on Xiaomi / POCO, turn on *Settings → Apps → Permissions → Autostart → HS Reconnect*.
