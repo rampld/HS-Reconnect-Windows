@@ -1,4 +1,4 @@
-﻿import ctypes
+import ctypes
 import locale
 
 
@@ -24,6 +24,25 @@ LANG = detect_lang()
 
 TEXTS = {
     "ru": {
+                "tray_settings": "\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438",
+        "set_title": "{app} v{ver} \u2014 \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438",
+        "set_lang": "\u042f\u0437\u044b\u043a / Language:",
+        "set_preview": "\u0412\u043d\u0435\u0448\u043d\u0438\u0439 \u0432\u0438\u0434 \u043a\u043d\u043e\u043f\u043a\u0438 RECONNECT",
+        "set_anim_rainbow": "\u0420\u0430\u0434\u0443\u0436\u043d\u044b\u0439 \u043f\u0435\u0440\u0435\u043b\u0438\u0432",
+        "set_anim_gold_wave": "\u0417\u043e\u043b\u043e\u0442\u0430\u044f \u0432\u043e\u043b\u043d\u0430 (Hearthstone)",
+        "set_anim_pulse": "\u0417\u043e\u043b\u043e\u0442\u0430\u044f \u043f\u0443\u043b\u044c\u0441\u0430\u0446\u0438\u044f",
+        "set_anim_white": "\u0421\u0442\u0430\u0442\u0438\u0447\u043d\u0430\u044f \u0431\u0435\u043b\u0430\u044f (\u043a\u0430\u043a \u0432 \u0438\u0433\u0440\u0435)",
+        "set_anim_custom": "\u0421\u0432\u043e\u0439 \u0446\u0432\u0435\u0442",
+        "set_pick_color": "\u0412\u044b\u0431\u0440\u0430\u0442\u044c \u0446\u0432\u0435\u0442...",
+        "set_color_title": "\u0412\u044b\u0431\u043e\u0440 \u0446\u0432\u0435\u0442\u0430 \u043a\u043d\u043e\u043f\u043a\u0438",
+        "set_joke": "\u0428\u0443\u0442\u043a\u0430 \u043f\u0440\u0438 \u0441\u0434\u0430\u0447\u0435 \u043c\u0430\u0442\u0447\u0430",
+        "set_exp": "\u042d\u043a\u0441\u043f\u0435\u0440\u0438\u043c\u0435\u043d\u0442\u0430\u043b\u044c\u043d\u044b\u0435 \u0444\u0443\u043d\u043a\u0446\u0438\u0438 (\u0442\u0440\u0435\u043a\u0435\u0440 \u0411\u0413)",
+        "set_pause": "\u041f\u0440\u0438\u043e\u0441\u0442\u0430\u043d\u043e\u0432\u0438\u0442\u044c \u0440\u0430\u0431\u043e\u0442\u0443",
+        "set_resume": "\u0412\u043e\u0437\u043e\u0431\u043d\u043e\u0432\u0438\u0442\u044c \u0440\u0430\u0431\u043e\u0442\u0443",
+        "set_reset": "\u0421\u0431\u0440\u043e\u0441\u0438\u0442\u044c \u043f\u043e\u0437\u0438\u0446\u0438\u044e",
+        "set_check_upd": "\u041f\u0440\u043e\u0432\u0435\u0440\u0438\u0442\u044c \u043e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u044f",
+        "set_save": "\u0421\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c",
+        "set_cancel": "\u041e\u0442\u043c\u0435\u043d\u0430",
         "can_play": "Теперь можно играть",
         "tip_btn": "ЛКМ — Реконнект\nПКМ — Двигать кнопку\nCtrl + СКМ — Выход",
         "tip_lock": "Закрепить / открепить позицию",
@@ -53,6 +72,25 @@ TEXTS = {
         "uninst_done": "Программа {app} и все её компоненты были успешно удалены.",
     },
     "en": {
+                "tray_settings": "Settings",
+        "set_title": "{app} v{ver} ? Settings",
+        "set_lang": "Language / \u042f\u0437\u044b\u043a:",
+        "set_preview": "RECONNECT Button Appearance",
+        "set_anim_rainbow": "Rainbow Wave",
+        "set_anim_gold_wave": "Hearthstone Gold Wave",
+        "set_anim_pulse": "Gold Pulse",
+        "set_anim_white": "Static White (In-Game Style)",
+        "set_anim_custom": "Custom Color",
+        "set_pick_color": "Pick Color...",
+        "set_color_title": "Choose Button Color",
+        "set_joke": "Match concede easter egg",
+        "set_exp": "Experimental features (BG board tracker)",
+        "set_pause": "Pause overlay",
+        "set_resume": "Resume overlay",
+        "set_reset": "Reset position",
+        "set_check_upd": "Check for updates",
+        "set_save": "Save",
+        "set_cancel": "Cancel",
         "can_play": "You can play now",
         "tip_btn": "LMB — Reconnect\nRMB — Move button\nCtrl + MMB — Exit",
         "tip_lock": "Lock / unlock position",
@@ -87,3 +125,13 @@ TEXTS = {
 def tr(key: str, **kwargs) -> str:
     text = TEXTS.get(LANG, TEXTS["en"]).get(key, TEXTS["en"].get(key, key))
     return text.format(**kwargs) if kwargs else text
+
+
+def set_language(lang: str) -> str:
+    global LANG
+    LANG = lang if lang in TEXTS else detect_lang()
+    return LANG
+
+
+def get_language() -> str:
+    return LANG
