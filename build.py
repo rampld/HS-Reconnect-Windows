@@ -5,7 +5,7 @@ import shutil
 import subprocess
 import sys
 
-REPO = "rampld/HS-reconnector"
+REPO = "rampld/HS-Reconnect-Windows-Android"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_PATH = os.path.join(BASE_DIR, "config.py")
 DIST_DIR = os.path.join(BASE_DIR, "dist")
