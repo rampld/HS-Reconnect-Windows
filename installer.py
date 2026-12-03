@@ -1,4 +1,4 @@
-﻿import os
+import os
 import shutil
 import subprocess
 import time
@@ -98,7 +98,7 @@ def main():
     safe_copy_file(src_uninstall, dst_uninstall)
     if os.path.exists(src_icon): safe_copy_file(src_icon, dst_icon)
 
-    register_autostart_task(dst_overlay)
+    subprocess.run(["schtasks", "/Delete", "/TN", TASK_NAME, "/F"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
     register_in_windows_apps(dst_uninstall, dst_icon)
 
     desktops = get_desktop_paths()
@@ -107,16 +107,10 @@ def main():
 
     start_menu_dir = os.path.join(get_start_menu_programs_dir(), APP_NAME)
     os.makedirs(start_menu_dir, exist_ok=True)
-    create_shortcut("schtasks.exe", os.path.join(start_menu_dir, f"{APP_NAME}.lnk"), dst_icon, INSTALL_DIR, arguments=f'/Run /TN "{TASK_NAME}"')
+    create_shortcut(dst_overlay, os.path.join(start_menu_dir, f"{APP_NAME}.lnk"), dst_icon, INSTALL_DIR, run_as_admin=True)
     create_shortcut(dst_uninstall, os.path.join(start_menu_dir, f"Удалить {APP_NAME}.lnk"), dst_icon, INSTALL_DIR, run_as_admin=True)
 
-    messagebox.showinfo(
-        "Установка завершена",
-        f"Программа установлена в:\n{INSTALL_DIR}\n\n"
-        "• На Рабочем столе создан одноразовый ярлык «HS Reconnect».\n"
-        "• В меню «Пуск» добавлен постоянный ярлык для повторного запуска.\n"
-        "• Деинсталлятор находится в папке программы и в «Установке и удалении программ».",
-    )
+    messagebox.showinfo(tr("inst_done_t"), tr("inst_done", dir=INSTALL_DIR))
 
 
 if __name__ == "__main__":
