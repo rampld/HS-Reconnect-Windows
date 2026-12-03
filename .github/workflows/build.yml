@@ -23,6 +23,8 @@ jobs:
           echo "version=$VER" >> $GITHUB_OUTPUT
           sed -i "s/private val appVersion = \".*\"/private val appVersion = \"$VER\"/" android/app/src/main/java/com/rampld/hsreconnect/MainActivity.kt
           sed -i "s/versionName = \".*\"/versionName = \"$VER\"/" android/app/build.gradle.kts
+          VCODE=$((10000 + ${{ github.run_number }}))
+          sed -i "s/versionCode = [0-9]*/versionCode = $VCODE/" android/app/build.gradle.kts
 
       - uses: actions/setup-java@v4
         with:
