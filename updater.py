@@ -26,7 +26,10 @@ def parse_version(tag: str) -> tuple[int, ...]:
 
 def resolve_via_doh(host: str) -> str | None:
     try:
-        req = urllib.request.Request(DOH_RESOLVE_JSON.format(host=host), headers={"Accept": "application/dns-json", "User-Agent": "Mozilla/5.0"})
+        req = urllib.request.Request(
+            DOH_RESOLVE_JSON.format(host=host),
+            headers={"Accept": "application/dns-json", "User-Agent": "Mozilla/5.0"},
+        )
         with urllib.request.urlopen(req, timeout=6) as resp:
             data = json.loads(resp.read().decode("utf-8"))
         for ans in data.get("Answer", []):
@@ -172,30 +175,20 @@ def download_and_replace(url: str, root):
 
         target_exe = sys.executable if getattr(sys, "frozen", False) else os.path.join(INSTALL_DIR, OVERLAY_EXE)
         bat_path = os.path.join(tempfile.gettempdir(), "hs_reconnect_update.bat")
-        bat_code = (
-            "@echo off
-"
-            "set "_PYI_PARENT_PROCESS_LEVEL="
-"
-            "set "_PYI_APPLICATION_HOME_DIR="
-"
-            "set "_PYI_ARCHIVE_FILE="
-"
-            "timeout /t 2 /nobreak > nul
-"
-            f'taskkill /F /IM "{OVERLAY_EXE}" > nul 2>&1
-'
-            "timeout /t 1 /nobreak > nul
-"
-            f'move /Y "{tmp_exe}" "{target_exe}" > nul
-'
-            f'schtasks /Run /TN "HS_Reconnect_Auto" > nul 2>&1 || start "" "{target_exe}"
-'
-            'del "%~f0"
-'
-        )
-        with open(bat_path, "w", encoding="cp866") as f:
-            f.write(bat_code)
+        lines = [
+            "@echo off",
+            'set "_PYI_PARENT_PROCESS_LEVEL="',
+            'set "_PYI_APPLICATION_HOME_DIR="',
+            'set "_PYI_ARCHIVE_FILE="',
+            "timeout /t 2 /nobreak > nul",
+            f'taskkill /F /IM "{OVERLAY_EXE}" > nul 2>&1',
+            "timeout /t 1 /nobreak > nul",
+            f'move /Y "{tmp_exe}" "{target_exe}" > nul',
+            f'schtasks /Run /TN "HS_Reconnect_Auto" > nul 2>&1 || start "" "{target_exe}"',
+            'del "%~f0"',
+        ]
+        with open(bat_path, "wb") as f:
+            f.write(("\r\n".join(lines) + "\r\n").encode("cp866"))
 
         subprocess.Popen(["cmd.exe", "/c", bat_path], creationflags=subprocess.CREATE_NO_WINDOW)
         os._exit(0)
