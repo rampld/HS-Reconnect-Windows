@@ -98,7 +98,8 @@ class OverlayService : Service() {
         lastHsSeenTime = serviceStartTime
         onConcedeDetected = {
             handler.post {
-                if (!isBusy && rootView.visibility == View.VISIBLE) {
+                val jokeOn = getSharedPreferences("hs_ov", MODE_PRIVATE).getBoolean("concede_joke", true)
+                if (jokeOn && !isBusy && rootView.visibility == View.VISIBLE) {
                     showConcedeEasterEgg()
                 }
             }
@@ -573,12 +574,21 @@ class OverlayService : Service() {
     private val continuousWaveRunnable = object : Runnable {
         override fun run() {
             val word = "RECONNECT"
+            val glowOn = getSharedPreferences("hs_ov", MODE_PRIVATE).getBoolean("glow_enabled", true)
             if (!isBusy && !isDragging && rootView.visibility == View.VISIBLE) {
-                renderWaveText(word, waveStep)
-                waveStep++
-                if (waveStep > word.length + 3) waveStep = -3
+                if (glowOn) {
+                    renderWaveText(word, waveStep)
+                    waveStep++
+                    if (waveStep > word.length + 3) waveStep = -3
+                } else {
+                    btnText.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
+                    if (btnText.text.toString() != word || btnText.currentTextColor != Color.parseColor("#F5E6C8")) {
+                        btnText.text = word
+                        btnText.setTextColor(Color.parseColor("#F5E6C8"))
+                    }
+                }
             }
-            handler.postDelayed(this, 65)
+            handler.postDelayed(this, if (glowOn) 65L else 400L)
         }
     }
 
