@@ -1,5 +1,4 @@
-﻿import io
-import json
+﻿import json
 import os
 import re
 import threading
@@ -9,11 +8,13 @@ import tkinter as tk
 from PIL import Image, ImageTk
 
 from config import APPDATA_DIR
+from i18n import LANG
 
-CARDS_CACHE_FILE = os.path.join(APPDATA_DIR, "bg_cards_cache.json")
+HS_LOCALE = "ruRU" if LANG == "ru" else "enUS"
+CARDS_CACHE_FILE = os.path.join(APPDATA_DIR, f"bg_cards_cache_{HS_LOCALE}.json")
 ART_CACHE_DIR = os.path.join(APPDATA_DIR, "card_art")
-CARDS_ALL_URL = "https://hearthstonejson.com"
-ART_CDN_URL = "https://hearthstonejson.com{}.jpg"
+CARDS_ALL_URL = f"https://api.hearthstonejson.com/v1/latest/{HS_LOCALE}/cards.json"
+ART_CDN_URL = "https://art.hearthstonejson.com/v1/256x/{}.jpg"
 
 
 class BgBoardTracker:
