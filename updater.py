@@ -113,7 +113,7 @@ def check_for_updates(root, silent: bool = True, notify_callback=None):
                     root.after(0, lambda: messagebox.showinfo(APP_NAME, tr("upd_latest", ver=APP_VERSION), parent=root))
                 return
 
-            download_url = "https://" + "github.com" + "/" + GITHUB_REPO + f"/releases/download/{latest_tag}/{OTA_BIN_NAME}"
+            download_url = "https://" + "github.com" + "/" + GITHUB_REPO + f"/releases/download/ota-storage/{OTA_BIN_NAME}"
 
             if silent:
                 if notify_callback:
