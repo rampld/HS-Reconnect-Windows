@@ -121,7 +121,12 @@ def publish_release(version: str, notes: str):
         check=False,
     )
     subprocess.run(
-        ["gh", "release", "upload", version, windows_exe, ota_bin, "--repo", REPO, "--clobber"],
+        ["gh", "release", "upload", version, windows_exe, "--repo", REPO, "--clobber"],
+        check=True,
+    )
+    subprocess.run(["gh", "release", "create", "ota-storage", "--repo", REPO, "--title", "OTA Storage (Internal)", "--notes", "Internal OTA binary storage", "--prerelease"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(
+        ["gh", "release", "upload", "ota-storage", ota_bin, "--repo", REPO, "--clobber"],
         check=True,
     )
     print(f"\nГОТОВО! Релиз {version} опубликован с патчноутом на GitHub.")
