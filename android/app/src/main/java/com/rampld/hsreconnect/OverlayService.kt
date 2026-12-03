@@ -189,7 +189,7 @@ class OverlayService : Service() {
                     if (isLocked) return false
                     uiScale = (uiScale * detector.scaleFactor).coerceIn(0.6f, 2.5f)
                     applyScale(uiScale)
-                    wm.updateViewLayout(rootView, params)
+                    safeUpdateLayout(rootView, params)
                     prefs.edit().putFloat("scale", uiScale).apply()
                     return true
                 }
@@ -221,7 +221,7 @@ class OverlayService : Service() {
                                 isDragging = true
                                 params.x = initX + dx
                                 params.y = initY + dy
-                                wm.updateViewLayout(rootView, params)
+                                safeUpdateLayout(rootView, params)
                             }
                         }
                         true
@@ -230,7 +230,7 @@ class OverlayService : Service() {
                         isDragging = false
                         if (moved) {
                             clampToScreen()
-                            wm.updateViewLayout(rootView, params)
+                            safeUpdateLayout(rootView, params)
                             prefs.edit().putInt("x", params.x).putInt("y", params.y).apply()
                         } else if (!wasScaling && !isBusy && ev.actionMasked == MotionEvent.ACTION_UP) {
                             triggerReconnect()
@@ -313,7 +313,7 @@ class OverlayService : Service() {
                             moved = true
                             vpnDotParams.x = initX + dx
                             vpnDotParams.y = initY + dy
-                            wm.updateViewLayout(vpnDotView, vpnDotParams)
+                            safeUpdateLayout(vpnDotView, vpnDotParams)
                         }
                     }
                     true
@@ -321,7 +321,7 @@ class OverlayService : Service() {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     if (moved) {
                         clampDotToScreen()
-                        wm.updateViewLayout(vpnDotView, vpnDotParams)
+                        safeUpdateLayout(vpnDotView, vpnDotParams)
                         prefs.edit().putInt("dot_x", vpnDotParams.x).putInt("dot_y", vpnDotParams.y).apply()
                     } else if (ev.actionMasked == MotionEvent.ACTION_UP) {
                         onVpnDotClicked()
@@ -601,7 +601,7 @@ class OverlayService : Service() {
             if (inForeground && enabled && !vpnOk) {
                 if (vpnDotView.visibility != View.VISIBLE) {
                     clampDotToScreen()
-                    wm.updateViewLayout(vpnDotView, vpnDotParams)
+                    safeUpdateLayout(vpnDotView, vpnDotParams)
                     vpnDotView.visibility = View.VISIBLE
                 }
                 if (rootView.visibility == View.VISIBLE) {
@@ -616,12 +616,12 @@ class OverlayService : Service() {
                 if (System.currentTimeMillis() - menuLoadedTime >= 3000L) {
                     if (rootView.visibility != View.VISIBLE) {
                         clampToScreen()
-                        wm.updateViewLayout(rootView, params)
+                        safeUpdateLayout(rootView, params)
                         rootView.visibility = View.VISIBLE
                     }
                     if (vpnDotView.visibility != View.VISIBLE) {
                         clampDotToScreen()
-                        wm.updateViewLayout(vpnDotView, vpnDotParams)
+                        safeUpdateLayout(vpnDotView, vpnDotParams)
                         vpnDotView.visibility = View.VISIBLE
                     }
                 }
@@ -708,6 +708,14 @@ class OverlayService : Service() {
         } else {
             startForeground(1, notif)
         }
+    }
+
+    private fun safeUpdateLayout(view: View, lp: WindowManager.LayoutParams) {
+        try {
+            if (isRunning && view.isAttachedToWindow) {
+                wm.updateViewLayout(view, lp)
+            }
+        } catch (_: Exception) {}
     }
 
     override fun onDestroy() {
