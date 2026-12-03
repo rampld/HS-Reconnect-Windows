@@ -147,7 +147,22 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this).apply { isFillViewport = true; setBackgroundColor(Color.parseColor("#181818")); addView(root) }
         setContentView(scroll)
 
-        checkForUpdates(silent = true)
+        val pushTag = intent?.getStringExtra("auto_update_tag")
+        if (!pushTag.isNullOrEmpty()) {
+            intent?.removeExtra("auto_update_tag")
+            downloadAndInstallApk(pushTag)
+        } else {
+            checkForUpdates(silent = true)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        val pushTag = intent?.getStringExtra("auto_update_tag")
+        if (!pushTag.isNullOrEmpty()) {
+            intent?.removeExtra("auto_update_tag")
+            downloadAndInstallApk(pushTag)
+        }
     }
 
     private fun hasActiveExternalVpn(): Boolean {
