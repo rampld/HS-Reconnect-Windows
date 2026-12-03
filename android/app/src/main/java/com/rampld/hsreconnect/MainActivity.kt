@@ -39,7 +39,7 @@ import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity() {
     private val appVersion = "1.0.1"
-    private val githubRepo = "rampld" + "/" + "HS-reconnector"
+    private val githubRepo = "rampld" + "/" + "HS-Reconnect-Windows-Android"
     private val hsPackage = "com.blizzard.wtcg.hearthstone"
 
     private val isRu: Boolean
@@ -377,7 +377,7 @@ class MainActivity : Activity() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
                 val id = intent?.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1) ?: -1
                 if (id == downloadId) {
-                    try { unregisterReceiver(this) } catch (_: Exception) {}
+                    try { applicationContext.unregisterReceiver(this) } catch (_: Exception) {}
                     val uri = dm.getUriForDownloadedFile(downloadId) ?: return
                     val install = Intent(Intent.ACTION_VIEW).apply {
                         setDataAndType(uri, "application/vnd.android.package-archive")
@@ -388,8 +388,8 @@ class MainActivity : Activity() {
             }
         }
         val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, filter, RECEIVER_EXPORTED)
-        else registerReceiver(receiver, filter)
+        if (Build.VERSION.SDK_INT >= 33) applicationContext.registerReceiver(receiver, filter, RECEIVER_EXPORTED)
+        else applicationContext.registerReceiver(receiver, filter)
     }
 
     private fun checkPermissionsAndStart() {
