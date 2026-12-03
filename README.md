@@ -82,7 +82,7 @@
 - **Управление и обновления:** пауза оверлея, сброс координат кнопки и ручная проверка обновлений в один клик.
 
 <p align="center">
-  <img src="hs_settings_hd.gif" alt="HS Reconnect Settings" width="760">
+  <img src="hs_settings_live.gif" alt="HS Reconnect Settings" width="760">
 </p>
 
 ---
@@ -156,5 +156,5 @@ The system tray menu is kept clean with just 3 items (**Version**, **Settings**,
 - **Quick Controls:** Pause/resume the overlay, reset button position, and check for OTA updates in one click.
 
 <p align="center">
-  <img src="hs_settings_hd.gif" alt="HS Reconnect Settings" width="760">
+  <img src="hs_settings_live.gif" alt="HS Reconnect Settings" width="760">
 </p>
