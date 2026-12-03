@@ -133,7 +133,10 @@ class ReconnectOverlay:
 
         self.config = self.load_config()
         self.is_locked = self.config.get("locked", False)
-        self.glow_enabled = self.config.get("glow_enabled", True)
+        default_anim = "rainbow" if self.config.get("glow_enabled", True) else "white_static"
+        self.anim_mode = self.config.get("anim_mode", default_anim)
+        if self.anim_mode not in ("rainbow", "gold_wave", "pulse", "white_static", "cream_static"):
+            self.anim_mode = "rainbow"
         self.concede_joke = self.config.get("concede_joke", True)
         self.experimental_features = self.config.get("experimental_features", False)
         self.rel_x = self.config.get("rel_x", None)
@@ -209,19 +212,43 @@ class ReconnectOverlay:
         self.root.after(1500, self.run_rainbow_step, 0)
 
     def run_rainbow_step(self, step: int):
-        if not self.glow_enabled:
+        if self.anim_mode in ("white_static", "cream_static"):
+            static_col = "#ffffff" if self.anim_mode == "white_static" else "#f5e6c8"
             if len(self.letter_ids) != len("RECONNECT"):
-                self.render_button_text("RECONNECT", "#f5e6c8")
+                self.render_button_text("RECONNECT", static_col)
             else:
                 for tid in self.letter_ids:
-                    self.btn.itemconfig(tid, fill="#f5e6c8")
-            self.root.after(1000, self.run_rainbow_step, 0)
+                    self.btn.itemconfig(tid, fill=static_col)
+            self.root.after(600, self.run_rainbow_step, 0)
             return
         if self.is_running or not self.is_visible:
-            self.root.after(1000, self.run_rainbow_step, 0)
+            self.root.after(600, self.run_rainbow_step, 0)
             return
         if len(self.letter_ids) != len("RECONNECT"):
             self.render_button_text("RECONNECT", "#f5e6c8")
+
+        if self.anim_mode == "gold_wave":
+            palette = ("#ffffff", "#ffe57f", "#ffd54f", "#ffb300", "#d4a045")
+            head = (step % 15) - 3
+            for i, tid in enumerate(self.letter_ids):
+                dist = abs(i - head)
+                col = palette[dist] if dist < len(palette) else "#a88f63"
+                self.btn.itemconfig(tid, fill=col)
+            self.root.after(80, self.run_rainbow_step, (step + 1) % 15)
+            return
+
+        if self.anim_mode == "pulse":
+            import math
+            phase = (math.sin(step * math.pi / 18.0) + 1.0) * 0.5
+            r = int(212 + (255 - 212) * phase)
+            g = int(160 + (236 - 160) * phase)
+            b = int(69 + (179 - 69) * phase)
+            col = f"#{r:02x}{g:02x}{b:02x}"
+            for tid in self.letter_ids:
+                self.btn.itemconfig(tid, fill=col)
+            self.root.after(75, self.run_rainbow_step, (step + 1) % 36)
+            return
+
         for i, tid in enumerate(self.letter_ids):
             hue = ((step - i * 2) % 36) / 36.0
             r, g, b = colorsys.hsv_to_rgb(hue, 0.72, 0.96)
