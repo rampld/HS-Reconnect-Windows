@@ -72,6 +72,21 @@
 
 ---
 
+
+### ⚙️ Окно настроек и кастомизация
+
+Меню в системном трее максимально упрощено (**Версия**, **Настройки**, **Выход**), а все параметры собраны в одном окне с **живым предпросмотром кнопки `RECONNECT`**:
+
+- **5 режимов подсветки и цвета:** Радужный перелив, Золотая волна (Hearthstone), Золотая пульсация, **Статичная белая (как в игре)** или **Свой цвет** из палитры.
+- **Игровые модули:** включение/отключение шутки при сдаче матча и экспериментального трекера столов Полей сражений.
+- **Управление и обновления:** пауза оверлея, сброс координат кнопки и ручная проверка обновлений в один клик.
+
+<p align="center">
+  <img src="hs_settings_demo.gif" alt="HS Reconnect Settings" width="820">
+</p>
+
+---
+
 ## 🇬🇧 English
 
 A lightweight and smart overlay utility for instant match reconnection in **Hearthstone** without closing the game or disconnecting from Battle.net. **Perfect for Battlegrounds** — skip long combat animations instantly and maximize your tavern turn timer.
@@ -129,4 +144,17 @@ You can freely **drag the `RECONNECT` button anywhere on the screen** (Right-Cli
 
 <p align="center">
   <img src="hs_drag_clean.gif" alt="HS Reconnect Drag & Lock" width="880">
+</p>
+
+
+### ⚙️ Settings Window & Customization
+
+The system tray menu is kept clean with just 3 items (**Version**, **Settings**, **Exit**), while all options live inside a dedicated window with a **live `RECONNECT` button preview**:
+
+- **5 Button Animation & Color Modes:** Rainbow Wave, Hearthstone Gold Wave, Gold Pulse, **Static White (In-Game Style)**, or **Custom Color** via the system color picker.
+- **Extra Features:** Toggle the match concede easter egg and the experimental Battlegrounds opponent board tracker.
+- **Quick Controls:** Pause/resume the overlay, reset button position, and check for OTA updates in one click.
+
+<p align="center">
+  <img src="hs_settings_demo.gif" alt="HS Reconnect Settings" width="820">
 </p>
