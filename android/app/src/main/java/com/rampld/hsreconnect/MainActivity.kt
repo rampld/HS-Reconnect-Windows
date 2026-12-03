@@ -27,7 +27,13 @@ import android.widget.Toast
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity() {
     private val appVersion = "1.0.1"
@@ -146,6 +152,12 @@ class MainActivity : Activity() {
         root.addView(stopBtn)
         val scroll = ScrollView(this).apply { isFillViewport = true; setBackgroundColor(Color.parseColor("#181818")); addView(root) }
         setContentView(scroll)
+
+        try {
+            val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+            val req = PeriodicWorkRequestBuilder<UpdateCheckWorker>(6, TimeUnit.HOURS).setConstraints(constraints).build()
+            WorkManager.getInstance(this).enqueueUniquePeriodicWork("hs_bg_update_check", ExistingPeriodicWorkPolicy.KEEP, req)
+        } catch (_: Exception) {}
 
         val pushTag = intent?.getStringExtra("auto_update_tag")
         if (!pushTag.isNullOrEmpty()) {
