@@ -18,7 +18,7 @@ import pystray
 
 from config import (
     APP_NAME, APP_VERSION, APPDATA_DIR, CONFIG_FILE, FONT_FILENAME, FONT_GITHUB_URL,
-    OVERLAY_EXE, PROCESS_NAME, SHORTCUT_NAME, get_base_dir, get_desktop_paths,
+    OVERLAY_EXE, PROCESS_NAME, SHORTCUT_NAME, get_base_dir, get_bundled_path, get_desktop_paths,
 )
 from i18n import get_language, set_language, tr
 from network import close_game_match_connections
@@ -284,10 +284,12 @@ class ReconnectOverlay:
             self.root.after(200, lambda: messagebox.showinfo(APP_NAME, "Теперь можно играть", parent=self.root))
 
     def load_tray_image(self) -> Image.Image:
-        ico_path = os.path.join(get_base_dir(), "icon.ico")
-        if os.path.exists(ico_path):
-            try: return Image.open(ico_path)
-            except Exception: pass
+        for cand in (get_bundled_path("icon.ico"), os.path.join(get_base_dir(), "icon.ico"), r"C:\Program Files\HS Reconnect\icon.ico"):
+            if cand and os.path.exists(cand):
+                try:
+                    return Image.open(cand).convert("RGBA")
+                except Exception:
+                    pass
         img = Image.new("RGBA", (64, 64), (30, 30, 30, 255))
         draw = ImageDraw.Draw(img)
         draw.ellipse((8, 8, 56, 56), fill=(201, 91, 0, 255))
@@ -362,10 +364,17 @@ class ReconnectOverlay:
         except Exception: pass
 
     def is_hs_process_running(self) -> bool:
-        for proc in psutil.process_iter(["name"]):
+        for proc in psutil.process_iter(["name", "create_time"]):
             try:
-                if proc.info["name"] and proc.info["name"].lower() == PROCESS_NAME.lower(): return True
-            except Exception: pass
+                if proc.info["name"] and proc.info["name"].lower() == PROCESS_NAME.lower():
+                    ctime = proc.info.get("create_time")
+                    if ctime and (not self.hs_start_time or ctime < self.hs_start_time):
+                        self.hs_start_time = ctime
+                        if time.time() - ctime > 12:
+                            self.game_loaded = True
+                    return True
+            except Exception:
+                pass
         return False
 
     def prompt_cheat_dialog(self):
