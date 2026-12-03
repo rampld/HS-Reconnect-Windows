@@ -4,8 +4,8 @@ import os
 import subprocess
 import sys
 import tkinter as tk
-from tkinter import colorchooser, font as tkfont
-from config import APP_NAME, APP_VERSION, INSTALL_DIR, OVERLAY_EXE, TASK_NAME
+from tkinter import colorchooser, font as tkfont, messagebox
+from config import APP_NAME, APP_VERSION, INSTALL_DIR, OVERLAY_EXE, TASK_NAME, is_admin
 from i18n import get_language, set_language, tr
 from updater import check_for_updates
 
@@ -20,7 +20,16 @@ def is_autostart_enabled() -> bool:
     return res.returncode == 0
 
 
-def set_autostart_enabled(enabled: bool):
+def set_autostart_enabled(enabled: bool, parent=None) -> bool:
+    if enabled and not is_admin():
+        msg = (
+            "\u0414\u043b\u044f \u0432\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u044f \u0430\u0432\u0442\u043e\u0437\u0430\u043f\u0443\u0441\u043a\u0430 \u0437\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u0435 \u043f\u0440\u043e\u0433\u0440\u0430\u043c\u043c\u0443 \u043e\u0442 \u0438\u043c\u0435\u043d\u0438 \u0430\u0434\u043c\u0438\u043d\u0438\u0441\u0442\u0440\u0430\u0442\u043e\u0440\u0430."
+            if get_language() == "ru" else
+            "Please run HS Reconnect as Administrator to enable Windows startup."
+        )
+        messagebox.showerror(APP_NAME, msg, parent=parent)
+        return False
+
     subprocess.run(
         ["schtasks", "/Delete", "/TN", TASK_NAME, "/F"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -35,7 +44,9 @@ def set_autostart_enabled(enabled: bool):
             f"$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Days 0); "
             f"Register-ScheduledTask -TaskName '{TASK_NAME}' -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force"
         )
-        subprocess.run(["powershell", "-NoProfile", "-Command", ps_task], creationflags=subprocess.CREATE_NO_WINDOW)
+        res = subprocess.run(["powershell", "-NoProfile", "-Command", ps_task], creationflags=subprocess.CREATE_NO_WINDOW)
+        return res.returncode == 0
+    return True
 
 
 def open_settings_dialog(app):
@@ -252,7 +263,7 @@ def open_settings_dialog(app):
         set_language(app.language)
         app.anim_mode = mode_var.get()
         app.custom_color = color_var.get()
-        set_autostart_enabled(auto_var.get())
+        set_autostart_enabled(auto_var.get(), parent=win)
         app.concede_joke = joke_var.get()
         app.experimental_features = exp_var.get()
         if not app.experimental_features:
