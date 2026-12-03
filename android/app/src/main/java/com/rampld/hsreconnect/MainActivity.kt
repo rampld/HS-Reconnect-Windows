@@ -129,7 +129,7 @@ class MainActivity : Activity() {
             setTextColor(Color.LTGRAY)
             setPadding(32, 18, 32, 18)
             setOnClickListener {
-                getSharedPreferences("hs_ov", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
+                getSharedPreferences("hs_ov", MODE_PRIVATE).edit().putBoolean("enabled", false).remove("x").remove("y").remove("dot_x").remove("dot_y").putBoolean("locked", false).apply()
                 try { stopService(Intent(this@MainActivity, OverlayService::class.java)) } catch (_: Exception) {}
                 try { startService(Intent(this@MainActivity, ReconnectVpnService::class.java).setAction("STOP")) } catch (_: Exception) {}
             }
