@@ -60,7 +60,7 @@ def run_curl(args: list[str], timeout: int = 15) -> subprocess.CompletedProcess:
 
 
 def fetch_latest_tag() -> str:
-    url = f"https://github.com{GITHUB_REPO}/releases/latest"
+    url = "https://" + "github.com" + "/" + GITHUB_REPO + "/releases/latest"
     attempts = [
         ["-o", "NUL", "-w", "%{url_effective}", url],
         ["--doh-url", DOH_GOOGLE, "-o", "NUL", "-w", "%{url_effective}", url],
@@ -113,7 +113,7 @@ def check_for_updates(root, silent: bool = True, notify_callback=None):
                     root.after(0, lambda: messagebox.showinfo(APP_NAME, tr("upd_latest", ver=APP_VERSION), parent=root))
                 return
 
-            download_url = f"https://github.com{GITHUB_REPO}/releases/download/{latest_tag}/{OTA_BIN_NAME}"
+            download_url = "https://" + "github.com" + "/" + GITHUB_REPO + f"/releases/download/{latest_tag}/{OTA_BIN_NAME}"
 
             if silent:
                 if notify_callback:
