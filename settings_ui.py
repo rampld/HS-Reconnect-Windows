@@ -2,7 +2,8 @@ import colorsys
 import math
 import tkinter as tk
 from tkinter import colorchooser, font as tkfont
-from config import APP_NAME
+from config import APP_NAME, APP_VERSION
+from updater import check_for_updates
 
 
 def open_settings_dialog(app):
@@ -18,12 +19,12 @@ def open_settings_dialog(app):
 
     win = tk.Toplevel(app.root)
     app.settings_win = win
-    win.title(f"{APP_NAME} \u2014 \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438")
+    win.title(f"{APP_NAME} v{APP_VERSION} \u2014 \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438")
     win.configure(bg="#181818")
     win.resizable(False, False)
     win.attributes("-topmost", True)
 
-    w, h = 410, 445
+    w, h = 420, 535
     sx = (win.winfo_screenwidth() - w) // 2
     sy = (win.winfo_screenheight() - h) // 2
     win.geometry(f"{w}x{h}+{sx}+{sy}")
@@ -32,12 +33,12 @@ def open_settings_dialog(app):
         win,
         text="\u0412\u043d\u0435\u0448\u043d\u0438\u0439 \u0432\u0438\u0434 \u043a\u043d\u043e\u043f\u043a\u0438 RECONNECT",
         bg="#181818", fg="#f5e6c8", font=("Segoe UI", 10, "bold"),
-    ).pack(pady=(14, 8))
+    ).pack(pady=(12, 6))
 
-    preview_frame = tk.Frame(win, bg="#0d0d0d", bd=1, relief="solid", padx=24, pady=14)
+    preview_frame = tk.Frame(win, bg="#0d0d0d", bd=1, relief="solid", padx=24, pady=12)
     preview_frame.pack(padx=20, fill=tk.X)
 
-    prev_canvas = tk.Canvas(preview_frame, width=210, height=40, bg="#0d0d0d", highlightthickness=0)
+    prev_canvas = tk.Canvas(preview_frame, width=210, height=38, bg="#0d0d0d", highlightthickness=0)
     prev_canvas.pack()
 
     prev_fnt = tkfont.Font(family=app._cached_fnt.cget("family"), size=14, weight="bold")
@@ -47,7 +48,7 @@ def open_settings_dialog(app):
     px = (210 - total_w) / 2
     prev_ids = []
     for ch, lw in zip(letters, widths):
-        tid = prev_canvas.create_text(px + lw / 2, 20, text=ch, font=prev_fnt, fill="#ffffff")
+        tid = prev_canvas.create_text(px + lw / 2, 19, text=ch, font=prev_fnt, fill="#ffffff")
         prev_ids.append(tid)
         px += lw + 1
 
@@ -61,7 +62,7 @@ def open_settings_dialog(app):
         app.custom_color = color_var.get()
 
     modes_box = tk.Frame(win, bg="#181818")
-    modes_box.pack(padx=24, pady=(12, 4), fill=tk.X)
+    modes_box.pack(padx=24, pady=(10, 2), fill=tk.X)
 
     options = [
         ("rainbow", "\u0420\u0430\u0434\u0443\u0436\u043d\u044b\u0439 \u043f\u0435\u0440\u0435\u043b\u0438\u0432"),
@@ -78,7 +79,7 @@ def open_settings_dialog(app):
         ).pack(fill=tk.X, pady=1)
 
     color_row = tk.Frame(modes_box, bg="#181818")
-    color_row.pack(fill=tk.X, padx=(22, 0), pady=(2, 6))
+    color_row.pack(fill=tk.X, padx=(22, 0), pady=(2, 4))
 
     swatch = tk.Label(color_row, bg=color_var.get(), width=3, relief="solid", bd=1)
     swatch.pack(side=tk.LEFT)
@@ -101,7 +102,7 @@ def open_settings_dialog(app):
         relief="flat", padx=10, pady=2, font=("Segoe UI", 8),
     ).pack(side=tk.LEFT, padx=8)
 
-    tk.Frame(win, bg="#303030", height=1).pack(fill=tk.X, padx=20, pady=8)
+    tk.Frame(win, bg="#303030", height=1).pack(fill=tk.X, padx=20, pady=6)
 
     chk_box = tk.Frame(win, bg="#181818")
     chk_box.pack(padx=24, fill=tk.X)
@@ -117,6 +118,43 @@ def open_settings_dialog(app):
         bg="#181818", fg="#e0e0e0", selectcolor="#2a2a2a", activebackground="#181818",
         activeforeground="#ffffff", font=("Segoe UI", 9), anchor="w",
     ).pack(fill=tk.X)
+
+    tk.Frame(win, bg="#303030", height=1).pack(fill=tk.X, padx=20, pady=8)
+
+    actions_box = tk.Frame(win, bg="#181818")
+    actions_box.pack(padx=24, fill=tk.X)
+
+    pause_btn = tk.Button(
+        actions_box,
+        text="\u0412\u043e\u0437\u043e\u0431\u043d\u043e\u0432\u0438\u0442\u044c \u0440\u0430\u0431\u043e\u0442\u0443" if app.is_paused else "\u041f\u0440\u0438\u043e\u0441\u0442\u0430\u043d\u043e\u0432\u0438\u0442\u044c \u0440\u0430\u0431\u043e\u0442\u0443",
+        bg="#2b2b2b", fg="#ffffff", activebackground="#3c3c3c", activeforeground="#ffffff",
+        relief="flat", padx=10, pady=4, font=("Segoe UI", 8),
+    )
+
+    def on_toggle_pause():
+        app.toggle_pause()
+        pause_btn.config(
+            text="\u0412\u043e\u0437\u043e\u0431\u043d\u043e\u0432\u0438\u0442\u044c \u0440\u0430\u0431\u043e\u0442\u0443" if app.is_paused else "\u041f\u0440\u0438\u043e\u0441\u0442\u0430\u043d\u043e\u0432\u0438\u0442\u044c \u0440\u0430\u0431\u043e\u0442\u0443"
+        )
+
+    pause_btn.config(command=on_toggle_pause)
+    pause_btn.pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(0, 4))
+
+    tk.Button(
+        actions_box,
+        text="\u0421\u0431\u0440\u043e\u0441\u0438\u0442\u044c \u043f\u043e\u0437\u0438\u0446\u0438\u044e",
+        command=app.reset_position,
+        bg="#2b2b2b", fg="#ffffff", activebackground="#3c3c3c", activeforeground="#ffffff",
+        relief="flat", padx=10, pady=4, font=("Segoe UI", 8),
+    ).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(4, 0))
+
+    tk.Button(
+        win,
+        text="\u041f\u0440\u043e\u0432\u0435\u0440\u0438\u0442\u044c \u043e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u044f",
+        command=lambda: check_for_updates(win, silent=False),
+        bg="#243447", fg="#8ecae6", activebackground="#2f455e", activeforeground="#ffffff",
+        relief="flat", padx=12, pady=5, font=("Segoe UI", 8, "bold"),
+    ).pack(padx=24, pady=(6, 2), fill=tk.X)
 
     def animate_preview(step=0):
         if not win.winfo_exists():
@@ -151,7 +189,7 @@ def open_settings_dialog(app):
     animate_preview(0)
 
     btn_row = tk.Frame(win, bg="#181818")
-    btn_row.pack(pady=(14, 12))
+    btn_row.pack(pady=(12, 12))
 
     def on_save():
         app.anim_mode = mode_var.get()
