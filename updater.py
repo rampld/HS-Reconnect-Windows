@@ -1,11 +1,11 @@
-import os
+﻿import os
 import subprocess
 import sys
 import tempfile
 import threading
 from tkinter import messagebox
 
-from config import APP_NAME, APP_VERSION, GITHUB_REPO, INSTALL_DIR, OVERLAY_EXE
+from config import APP_NAME, APP_VERSION, GITHUB_REPO, INSTALL_DIR, OTA_BIN_NAME, OVERLAY_EXE
 from i18n import tr
 
 
@@ -29,10 +29,10 @@ def run_curl(args: list[str], timeout: int = 15) -> subprocess.CompletedProcess:
 
 
 def fetch_latest_tag() -> str:
-    url = "https://github.com" + "/" + GITHUB_REPO + "/releases/latest"
+    url = f"https://github.com{GITHUB_REPO}/releases/latest"
     res = run_curl(["-o", "NUL", "-w", "%{url_effective}", url])
     if res.returncode != 0:
-        res = run_curl(["--doh-url", "https://dns.google", "-o", "NUL", "-w", "%{url_effective}", url])
+        res = run_curl(["--doh-url", "https://dns.google/dns-query", "-o", "NUL", "-w", "%{url_effective}", url])
     if res.returncode != 0:
         raise RuntimeError(res.stderr.strip() or f"curl error {res.returncode}")
 
@@ -53,7 +53,7 @@ def show_windows_toast(title: str, message: str):
             f"$nodes.Item(0).AppendChild($tpl.CreateTextNode('{t_esc}')) > $null;"
             f"$nodes.Item(1).AppendChild($tpl.CreateTextNode('{m_esc}')) > $null;"
             "$toast = [Windows.UI.Notifications.ToastNotification]::new($tpl);"
-            "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe').Show($toast);"
+            "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe').Show($toast);"
         )
         subprocess.Popen(
             ["powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps_script],
@@ -72,13 +72,16 @@ def check_for_updates(root, silent: bool = True, notify_callback=None):
                     root.after(0, lambda: messagebox.showinfo(APP_NAME, tr("upd_latest", ver=APP_VERSION), parent=root))
                 return
 
-            download_url = "https://github.com" + "/" + GITHUB_REPO + f"/releases/download/{latest_tag}/hs_overlay_ota.bin"
+            download_url = f"https://github.com{GITHUB_REPO}/releases/download/{latest_tag}/{OTA_BIN_NAME}"
 
             if silent:
                 if notify_callback:
                     root.after(0, lambda: notify_callback(latest_tag))
                 else:
-                    show_windows_toast(f"{APP_NAME} — Доступно обновление {latest_tag}", "Откройте меню трея → Проверить обновления, чтобы установить")
+                    show_windows_toast(
+                        f"{APP_NAME} — Доступно обновление {latest_tag}",
+                        "Откройте меню трея → Проверить обновления, чтобы установить",
+                    )
                 return
 
             def ask_and_apply():
@@ -110,7 +113,7 @@ def download_and_replace(url: str, root):
         if res.returncode != 0 or http_code != "200" or not os.path.exists(tmp_exe) or os.path.getsize(tmp_exe) < 100_000:
             if os.path.exists(tmp_exe):
                 os.remove(tmp_exe)
-            res = run_curl(["--doh-url", "https://dns.google", "-w", "%{http_code}", "-o", tmp_exe, url], timeout=60)
+            res = run_curl(["--doh-url", "https://dns.google/dns-query", "-w", "%{http_code}", "-o", tmp_exe, url], timeout=60)
             http_code = res.stdout.strip()
 
         if not os.path.exists(tmp_exe) or os.path.getsize(tmp_exe) < 100_000:
