@@ -22,6 +22,8 @@ import android.view.*
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.Locale
 
 class OverlayService : Service() {
@@ -254,6 +256,7 @@ class OverlayService : Service() {
             }, 1500)
             handler.postDelayed(visibilityCheckRunnable, 1600)
             handler.post(continuousWaveRunnable)
+            handler.postDelayed(updateCheckRunnable, 10_000L)
         } catch (e: Exception) {
             Toast.makeText(this, "Overlay error: ${e.message}", Toast.LENGTH_LONG).show()
             stopSelf()
@@ -716,6 +719,77 @@ class OverlayService : Service() {
                 wm.updateViewLayout(view, lp)
             }
         } catch (_: Exception) {}
+    }
+
+    private val updateCheckRunnable = object : Runnable {
+        override fun run() {
+            checkUpdatePushNotification()
+            handler.postDelayed(this, 6 * 60 * 60 * 1000L)
+        }
+    }
+
+    private fun checkUpdatePushNotification() {
+        Thread {
+            try {
+                val localVer = packageManager.getPackageInfo(packageName, 0).versionName ?: return@Thread
+                val repo = "rampld" + "/" + "HS-reconnector"
+                val url = URL("https://github.com" + "/" + repo + "/releases/latest")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = true
+                    connectTimeout = 10000
+                    readTimeout = 10000
+                    setRequestProperty("User-Agent", "Mozilla/5.0")
+                }
+                conn.responseCode
+                val finalUrl = conn.url.toString()
+                conn.disconnect()
+
+                val latestTag = finalUrl.substringAfter("/releases/tag/", "").trim('/')
+                if (latestTag.isEmpty()) return@Thread
+
+                val cleanRemote = latestTag.removePrefix("v").removePrefix("V")
+                val cleanLocal = localVer.trim().removePrefix("v").removePrefix("V")
+                if (cleanRemote == cleanLocal) return@Thread
+
+                val prefs = getSharedPreferences("hs_ov", MODE_PRIVATE)
+                if (prefs.getString("notified_tag", "") == latestTag) return@Thread
+                prefs.edit().putString("notified_tag", latestTag).apply()
+
+                showUpdatePush(latestTag)
+            } catch (_: Exception) {}
+        }.start()
+    }
+
+    private fun showUpdatePush(tag: String) {
+        val chId = "hs_upd_push_ch"
+        val nm = getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 26) {
+            val chName = if (isRu) "Обновления HS Reconnect" else "HS Reconnect Updates"
+            val ch = NotificationChannel(chId, chName, NotificationManager.IMPORTANCE_DEFAULT)
+            nm.createNotificationChannel(ch)
+        }
+
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            putExtra("auto_update_tag", tag)
+        }
+        val pi = PendingIntent.getActivity(
+            this, 77, openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val title = if (isRu) "Вышло новое обновление ($tag)" else "New update available ($tag)"
+        val text = if (isRu) "Нажми, чтобы установить" else "Tap to install now"
+
+        val notif = Notification.Builder(this, chId)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .build()
+
+        nm.notify(77, notif)
     }
 
     override fun onDestroy() {
