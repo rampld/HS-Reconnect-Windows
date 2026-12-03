@@ -20,7 +20,7 @@ from config import (
     APP_NAME, APP_VERSION, APPDATA_DIR, CONFIG_FILE, FONT_FILENAME, FONT_GITHUB_URL,
     OVERLAY_EXE, PROCESS_NAME, SHORTCUT_NAME, get_base_dir, get_desktop_paths,
 )
-from i18n import tr
+from i18n import get_language, set_language, tr
 from network import close_game_match_connections
 from updater import check_for_updates, show_windows_toast
 from bg_tracker import BgBoardTracker
@@ -139,6 +139,7 @@ class ReconnectOverlay:
         if self.anim_mode not in ("rainbow", "gold_wave", "pulse", "white_static", "cream_static", "custom_static"):
             self.anim_mode = "rainbow"
         self.custom_color = self.config.get("custom_color", "#00e5ff")
+        self.language = set_language(self.config.get("language", ""))
         self.settings_win = None
         self.concede_joke = self.config.get("concede_joke", True)
         self.experimental_features = self.config.get("experimental_features", False)
@@ -299,12 +300,20 @@ class ReconnectOverlay:
         draw.text((22, 18), "HS", fill=(255, 255, 255, 255))
         return img
 
-    def start_tray_icon(self):
-        menu = pystray.Menu(
+    def build_tray_menu(self):
+        return pystray.Menu(
             pystray.MenuItem(tr("tray_ver", ver=APP_VERSION), None, enabled=False),
-            pystray.MenuItem("\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438", lambda i, it: self.root.after(0, lambda: open_settings_dialog(self))),
+            pystray.MenuItem(tr("tray_settings"), lambda i, it: self.root.after(0, lambda: open_settings_dialog(self))),
             pystray.MenuItem(tr("tray_exit"), lambda i, it: self.root.after(0, self.quit_app)),
         )
+
+    def refresh_tray_menu(self):
+        if self.tray_icon:
+            self.tray_icon.menu = self.build_tray_menu()
+            self.tray_icon.update_menu()
+
+    def start_tray_icon(self):
+        menu = self.build_tray_menu()
         self.tray_icon = pystray.Icon(APP_NAME, self.load_tray_image(), f"{APP_NAME} v{APP_VERSION}", menu)
         threading.Thread(target=self.tray_icon.run, daemon=True).start()
 
@@ -475,7 +484,7 @@ class ReconnectOverlay:
         os.makedirs(APPDATA_DIR, exist_ok=True)
         try:
             with open(CONFIG_FILE, "w", encoding="utf-8") as f:
-                json.dump({"rel_x": self.rel_x, "rel_y": self.rel_y, "locked": self.is_locked, "welcomed": self.config.get("welcomed", False), "notified_tag": self.config.get("notified_tag", ""), "anim_mode": self.anim_mode, "custom_color": self.custom_color, "glow_enabled": self.anim_mode not in ("white_static", "cream_static"), "concede_joke": self.concede_joke, "experimental_features": self.experimental_features}, f, indent=4)
+                json.dump({"rel_x": self.rel_x, "rel_y": self.rel_y, "locked": self.is_locked, "welcomed": self.config.get("welcomed", False), "notified_tag": self.config.get("notified_tag", ""), "anim_mode": self.anim_mode, "custom_color": self.custom_color, "language": self.language, "glow_enabled": self.anim_mode not in ("white_static", "cream_static"), "concede_joke": self.concede_joke, "experimental_features": self.experimental_features}, f, indent=4)
         except Exception: pass
 
     def toggle_lock(self):
