@@ -53,8 +53,6 @@ def create_shortcut(target_path: str, shortcut_path: str, icon_path: str, workin
                 f.write(data)
 
 
-def register_autostart_task(exe_path: str):
-    subprocess.run(["schtasks", "/Delete", "/TN", TASK_NAME, "/F"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
     ps_task = (
         f"$action = New-ScheduledTaskAction -Execute '{exe_path}'; "
         f"$trigger = New-ScheduledTaskTrigger -AtLogOn; "
