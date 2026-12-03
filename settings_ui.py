@@ -1,10 +1,41 @@
 import colorsys
 import math
+import os
+import subprocess
+import sys
 import tkinter as tk
 from tkinter import colorchooser, font as tkfont
-from config import APP_NAME, APP_VERSION
+from config import APP_NAME, APP_VERSION, INSTALL_DIR, OVERLAY_EXE, TASK_NAME
 from i18n import get_language, set_language, tr
 from updater import check_for_updates
+
+
+
+def is_autostart_enabled() -> bool:
+    res = subprocess.run(
+        ["schtasks", "/Query", "/TN", TASK_NAME],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+    return res.returncode == 0
+
+
+def set_autostart_enabled(enabled: bool):
+    subprocess.run(
+        ["schtasks", "/Delete", "/TN", TASK_NAME, "/F"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+    if enabled:
+        exe_path = sys.executable if getattr(sys, "frozen", False) else os.path.join(INSTALL_DIR, OVERLAY_EXE)
+        ps_task = (
+            f"$action = New-ScheduledTaskAction -Execute '{exe_path}'; "
+            f"$trigger = New-ScheduledTaskTrigger -AtLogOn; "
+            f"$principal = New-ScheduledTaskPrincipal -UserId \"$env:USERDOMAIN\\$env:USERNAME\" -LogonType Interactive -RunLevel Highest; "
+            f"$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Days 0); "
+            f"Register-ScheduledTask -TaskName '{TASK_NAME}' -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force"
+        )
+        subprocess.run(["powershell", "-NoProfile", "-Command", ps_task], creationflags=subprocess.CREATE_NO_WINDOW)
 
 
 def open_settings_dialog(app):
@@ -26,7 +57,7 @@ def open_settings_dialog(app):
     win.resizable(False, False)
     win.attributes("-topmost", True)
 
-    w, h = 420, 575
+    w, h = 420, 600
     sx = (win.winfo_screenwidth() - w) // 2
     sy = (win.winfo_screenheight() - h) // 2
     win.geometry(f"{w}x{h}+{sx}+{sy}")
@@ -84,6 +115,7 @@ def open_settings_dialog(app):
     color_var = tk.StringVar(value=app.custom_color)
     joke_var = tk.BooleanVar(value=app.concede_joke)
     exp_var = tk.BooleanVar(value=app.experimental_features)
+    auto_var = tk.BooleanVar(value=is_autostart_enabled())
 
     def on_mode_change(*_):
         app.anim_mode = mode_var.get()
@@ -130,6 +162,12 @@ def open_settings_dialog(app):
 
     chk_box = tk.Frame(win, bg="#181818")
     chk_box.pack(padx=24, fill=tk.X)
+
+    tk.Checkbutton(
+        chk_box, text=tr("set_autostart"), variable=auto_var,
+        bg="#181818", fg="#e0e0e0", selectcolor="#2a2a2a", activebackground="#181818",
+        activeforeground="#ffffff", font=("Segoe UI", 9), anchor="w",
+    ).pack(fill=tk.X)
 
     tk.Checkbutton(
         chk_box, text=tr("set_joke"), variable=joke_var,
@@ -214,6 +252,7 @@ def open_settings_dialog(app):
         set_language(app.language)
         app.anim_mode = mode_var.get()
         app.custom_color = color_var.get()
+        set_autostart_enabled(auto_var.get())
         app.concede_joke = joke_var.get()
         app.experimental_features = exp_var.get()
         if not app.experimental_features:
