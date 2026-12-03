@@ -11,6 +11,8 @@ import java.nio.ByteBuffer
 import java.nio.channels.DatagramChannel
 import java.nio.channels.SocketChannel
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 class ReconnectVpnService : VpnService() {
     companion object {
@@ -21,6 +23,9 @@ class ReconnectVpnService : VpnService() {
     }
 
     private var vpnInterface: ParcelFileDescriptor? = null
+    @Volatile private var tunOutput: FileOutputStream? = null
+    private val udpPool: ExecutorService = Executors.newFixedThreadPool(6)
+    private val tcpPool: ExecutorService = Executors.newCachedThreadPool()
     @Volatile private var running = false
     @Volatile private var lastManualResetTime = 0L
     @Volatile private var lastConcedeTriggerTime = 0L
@@ -94,10 +99,12 @@ class ReconnectVpnService : VpnService() {
                 .addAddress("10.0.0.2", 32)
                 .addRoute("0.0.0.0", 0)
             try { builder.addAllowedApplication("com.blizzard.wtcg.hearthstone") } catch (_: Exception) {}
-            vpnInterface = builder.establish() ?: return
+            val pfd = builder.establish() ?: return
+            vpnInterface = pfd
+            tunOutput = FileOutputStream(pfd.fileDescriptor)
             running = true
             isVpnActive = true
-            Thread { runTunLoop() }.start()
+            Thread({ runTunLoop(pfd) }, "HS-TUN-Loop").start()
         } catch (_: Exception) {}
     }
 
@@ -111,7 +118,7 @@ class ReconnectVpnService : VpnService() {
         if (len - payloadOffset <= 0) return
         val payload = packet.copyOfRange(payloadOffset, len)
 
-        Thread {
+        udpPool.execute {
             var ch: DatagramChannel? = null
             try {
                 ch = DatagramChannel.open()
@@ -131,7 +138,7 @@ class ReconnectVpnService : VpnService() {
             } finally {
                 try { ch?.close() } catch (_: Exception) {}
             }
-        }.start()
+        }
     }
 
     private fun sendUdpPacket(out: FileOutputStream, srcIp: ByteArray, dstIp: ByteArray, srcPort: Int, dstPort: Int, payload: ByteArray) {
@@ -148,10 +155,9 @@ class ReconnectVpnService : VpnService() {
         synchronized(out) { try { out.write(buf.array()) } catch (_: Exception) {} }
     }
 
-    private fun runTunLoop() {
-        val pfd = vpnInterface ?: return
+    private fun runTunLoop(pfd: ParcelFileDescriptor) {
         val input = FileInputStream(pfd.fileDescriptor)
-        val output = FileOutputStream(pfd.fileDescriptor)
+        val output = tunOutput ?: FileOutputStream(pfd.fileDescriptor)
         val packet = ByteArray(32767)
 
         while (running) {
@@ -182,10 +188,11 @@ class ReconnectVpnService : VpnService() {
             val key = "$srcPort:$dstPort"
             if ((flags and 0x02) != 0) {
                 tcpSessions.remove(key)?.let { try { it.channel.close() } catch (_: Exception) {} }
-                Thread {
+                tcpPool.execute {
                     try {
                         val ch = SocketChannel.open()
                         protect(ch.socket())
+                        ch.socket().tcpNoDelay = true
                         ch.connect(InetSocketAddress(InetAddress.getByAddress(dstIp), dstPort))
                         ch.configureBlocking(true)
                         val sSeq = System.nanoTime() and 0x7FFFFFFFL
@@ -196,7 +203,7 @@ class ReconnectVpnService : VpnService() {
                     } catch (_: Exception) {
                         sendRawRst(output, dstIp, srcIp, dstPort, srcPort, 0, seq + 1)
                     }
-                }.start()
+                }
                 continue
             }
 
@@ -246,8 +253,8 @@ class ReconnectVpnService : VpnService() {
     }
 
     private fun sendTcpRstToClient(s: TcpSession) {
-        val pfd = vpnInterface ?: return
-        try { sendTcpPacket(FileOutputStream(pfd.fileDescriptor), s, 0x14, s.seqToClient, s.ackToClient, ByteArray(0)) } catch (_: Exception) {}
+        val out = tunOutput ?: return
+        sendTcpPacket(out, s, 0x14, s.seqToClient, s.ackToClient, ByteArray(0))
     }
 
     private fun sendRawRst(out: FileOutputStream, srcIp: ByteArray, dstIp: ByteArray, srcPort: Int, dstPort: Int, seq: Long, ack: Long) {
@@ -299,5 +306,5 @@ class ReconnectVpnService : VpnService() {
 
     override fun onRevoke() { stopVpn(); stopSelf(); super.onRevoke() }
 
-    override fun onDestroy() { stopVpn(); super.onDestroy() }
+    override fun onDestroy() { stopVpn(); udpPool.shutdownNow(); tcpPool.shutdownNow(); super.onDestroy() }
 }
