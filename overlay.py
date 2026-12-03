@@ -164,7 +164,7 @@ class ReconnectOverlay:
 
         self.btn.bind("<Button-1>", lambda e: self.start_reconnect_thread())
         self.btn.bind("<Enter>", lambda e: self.btn.config(bg="#3c3f41") if not self.is_running else None)
-        self.btn.bind("<Enter>", lambda e: (self.btn.config(bg="#3c3f41") if not self.is_running else None, self.schedule_tip(self.btn, tr("tip_btn"))), add="+")
+        self.btn.bind("<Enter>", lambda e: (self.btn.config(bg="#3c3f41") if not self.is_running else None, self.schedule_tip(self.btn, "tip_btn")), add="+")
         self.btn.bind("<Leave>", lambda e: (self.btn.config(bg=self.btn_bg) if not self.is_running else None, self.hide_tip()))
         self.btn.bind("<ButtonPress>", lambda e: self.hide_tip(), add="+")
 
@@ -172,7 +172,7 @@ class ReconnectOverlay:
         lock_color = "#1e7e34" if self.is_locked else "#c95b00"
         self.lock_btn = tk.Button(self.root, text=lock_text, font=("Segoe UI", 10), bg=lock_color, fg="#ffffff", relief="flat", padx=6, pady=6, cursor="hand2", takefocus=0, command=self.toggle_lock)
         self.lock_btn.pack(side=tk.LEFT)
-        self.lock_btn.bind("<Enter>", lambda e: self.schedule_tip(self.lock_btn, tr("tip_lock")))
+        self.lock_btn.bind("<Enter>", lambda e: self.schedule_tip(self.lock_btn, "tip_lock"))
         self.lock_btn.bind("<Leave>", lambda e: self.hide_tip())
 
         self.btn.bind("<ButtonPress-3>", self.start_move)
@@ -319,13 +319,6 @@ class ReconnectOverlay:
             self.root.withdraw(); self.is_visible = False
         if self.tray_icon: self.tray_icon.update_menu()
 
-    def toggle_experimental(self):
-        self.experimental_features = not self.experimental_features
-        if not self.experimental_features:
-            try: self.bg_tracker.hide_popup()
-            except Exception: pass
-        self.save_config()
-        if self.tray_icon: self.tray_icon.update_menu()
 
     def set_anim_mode(self, mode: str):
         self.anim_mode = mode
@@ -377,17 +370,6 @@ class ReconnectOverlay:
                 pass
         return False
 
-    def prompt_cheat_dialog(self):
-        top = tk.Toplevel(self.root)
-        top.withdraw()
-        top.attributes("-topmost", True)
-        try:
-            ans = messagebox.askyesno(APP_NAME, "Будете играть с читом? :)))", parent=top)
-        finally:
-            try: top.destroy()
-            except Exception: pass
-        if not ans:
-            self.quit_app()
 
     def schedule_tip(self, widget, text: str):
         self.hide_tip()
@@ -399,7 +381,7 @@ class ReconnectOverlay:
         self.hide_tip()
         self.tip_win = tw = tk.Toplevel(self.root)
         tw.withdraw(); tw.overrideredirect(True); tw.attributes("-topmost", True); tw.attributes("-alpha", 0.94)
-        tk.Label(tw, text=text, justify=tk.LEFT, bg="#181818", fg="#f5e6c8", font=("Segoe UI", 9), padx=8, pady=5, bd=1, relief="solid").pack()
+        tk.Label(tw, text=tr(text) if text in ("tip_btn", "tip_lock") else text, justify=tk.LEFT, bg="#181818", fg="#f5e6c8", font=("Segoe UI", 9), padx=8, pady=5, bd=1, relief="solid").pack()
         tw.update_idletasks()
         x = max(4, min(widget.winfo_rootx(), self.root.winfo_screenwidth() - tw.winfo_reqwidth() - 4))
         y = max(4, widget.winfo_rooty() - tw.winfo_reqheight() - 6)
