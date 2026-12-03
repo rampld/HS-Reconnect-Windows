@@ -54,7 +54,7 @@ def create_shortcut(target_path: str, shortcut_path: str, icon_path: str, workin
 
 
     ps_task = (
-        f"$action = New-ScheduledTaskAction -Execute '{exe_path}'; "
+        f"$action = New-ScheduledTaskAction -Execute '{target_path}'; "
         f"$trigger = New-ScheduledTaskTrigger -AtLogOn; "
         f"$principal = New-ScheduledTaskPrincipal -UserId \"$env:USERDOMAIN\\$env:USERNAME\" -LogonType Interactive -RunLevel Highest; "
         f"$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Days 0); "
