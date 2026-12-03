@@ -302,13 +302,7 @@ class ReconnectOverlay:
     def start_tray_icon(self):
         menu = pystray.Menu(
             pystray.MenuItem(tr("tray_ver", ver=APP_VERSION), None, enabled=False),
-            pystray.MenuItem(tr("tray_upd"), lambda i, it: self.root.after(0, lambda: check_for_updates(self.root, silent=False))),
-            pystray.Menu.SEPARATOR,
-            pystray.MenuItem(lambda it: tr("tray_resume") if self.is_paused else tr("tray_pause"), lambda i, it: self.root.after(0, self.toggle_pause)),
-            pystray.MenuItem(tr("tray_reset"), lambda i, it: self.root.after(0, self.reset_position)),
-            pystray.Menu.SEPARATOR,
-            pystray.MenuItem("\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438...", lambda i, it: self.root.after(0, lambda: open_settings_dialog(self))),
-            pystray.Menu.SEPARATOR,
+            pystray.MenuItem("\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438", lambda i, it: self.root.after(0, lambda: open_settings_dialog(self))),
             pystray.MenuItem(tr("tray_exit"), lambda i, it: self.root.after(0, self.quit_app)),
         )
         self.tray_icon = pystray.Icon(APP_NAME, self.load_tray_image(), f"{APP_NAME} v{APP_VERSION}", menu)
