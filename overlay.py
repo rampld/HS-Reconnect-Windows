@@ -526,7 +526,6 @@ class ReconnectOverlay:
             hs_running = self.is_hs_process_running()
             if hs_running and not self.hs_was_running:
                 self.hs_was_running, self.game_loaded, self.hs_start_time = True, False, time.time()
-                self.prompt_cheat_dialog()
             elif not hs_running:
                 self.hs_was_running, self.game_loaded, self.last_pos = False, False, None
                 if self.is_visible:
