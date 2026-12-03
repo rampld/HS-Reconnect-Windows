@@ -278,13 +278,7 @@ class ReconnectOverlay:
                 pass
 
     def check_first_launch_shortcut(self):
-        deleted = False
-        for desktop in get_desktop_paths():
-            lnk = os.path.join(desktop, SHORTCUT_NAME)
-            if os.path.exists(lnk):
-                try: os.remove(lnk); deleted = True
-                except Exception: pass
-        if deleted and not self.config.get("welcomed", False):
+        if not self.config.get("welcomed", False):
             self.config["welcomed"] = True
             self.save_config()
             self.root.after(200, lambda: messagebox.showinfo(APP_NAME, "Теперь можно играть", parent=self.root))
