@@ -236,7 +236,6 @@ class MainActivity : Activity() {
         val memBefore = ActivityManager.MemoryInfo()
         am?.getMemoryInfo(memBefore)
 
-        // 1. Очищаем собственный кэш и старые APK
         var freedCacheBytes = deleteDirRecursive(cacheDir) + deleteDirRecursive(externalCacheDir)
         val dlDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
         dlDir?.listFiles()?.forEach { f ->
@@ -246,7 +245,6 @@ class MainActivity : Activity() {
             }
         }
 
-        // 2. Выгружаем лишние фоновые процессы для освобождения ОЗУ под Hearthstone
         try {
             val installed = packageManager.getInstalledApplications(0)
             for (app in installed) {
@@ -276,21 +274,9 @@ class MainActivity : Activity() {
         if (hsInstalled) {
             val title = if (isRu) "Оптимизация завершена" else "Optimization Complete"
             val msg = if (isRu)
-                "• Освобождено ОЗУ: ${String.format(Locale.US, "%.0f", freedRamMb)} МБ (свободно $availRamGb ГБ)
-" +
-                "• Удалено временных файлов: $freedCacheMb МБ
-
-" +
-                "Android запрещает удалять кэш других игр автоматически. Нажмите «Очистить кэш HS», а в открывшемся окне выберите:
-Память → Очистить кэш (НЕ нажимайте «Очистить данные»!)."
+                "• Освобождено ОЗУ: ${String.format(Locale.US, "%.0f", freedRamMb)} МБ (свободно $availRamGb ГБ)\n• Удалено временных файлов: $freedCacheMb МБ\n\nНажмите «Очистить кэш HS», а в открывшемся окне выберите:\nПамять → Очистить кэш (НЕ нажимайте «Очистить данные»!)."
             else
-                "• RAM freed: ${String.format(Locale.US, "%.0f", freedRamMb)} MB ($availRamGb GB free)
-" +
-                "• Temp files removed: $freedCacheMb MB
-
-" +
-                "Android restricts apps from clearing another app's cache directly. Tap \"Open HS Storage\", then select:
-Storage → Clear cache (do NOT tap Clear data!)."
+                "• RAM freed: ${String.format(Locale.US, "%.0f", freedRamMb)} MB ($availRamGb GB free)\n• Temp files removed: $freedCacheMb MB\n\nTap \"Open HS Storage\", then select:\nStorage → Clear cache (do NOT tap Clear data!)."
 
             AlertDialog.Builder(this)
                 .setTitle(title)
