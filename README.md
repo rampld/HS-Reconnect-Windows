@@ -1,5 +1,9 @@
 # ⚡ HS Reconnect (Windows & Android)
 
+<p align="center">
+  <img src="demo.gif" alt="HS Reconnect Demo" width="720">
+</p>
+
 🌐 **[Русский](#-русский)** | **[English](#-english)** | 📦 **[Скачать актуальную версию (Releases)](https://github.com/rampld/HS-Reconnect-Windows-Android/releases/latest)**
 
 ---
