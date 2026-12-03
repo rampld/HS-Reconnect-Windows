@@ -1,4 +1,4 @@
-import base64
+﻿import base64
 import os
 import re
 import shutil
@@ -50,7 +50,7 @@ def get_or_bump_version(bump: bool = True) -> str:
 
 
 def build_executables():
-    print("[2/4] Сборка overlay.exe, uninstall.exe и HS_Reconnect_Windows.exe...")
+    print("[2/4] Сборка overlay.exe, hs_overlay_ota.bin, uninstall.exe и HS_Reconnect_Windows.exe...")
     if os.path.exists(DIST_DIR):
         shutil.rmtree(DIST_DIR)
 
@@ -59,7 +59,11 @@ def build_executables():
 
     subprocess.run(pyi + ["--name=overlay"] + icon_arg + ["overlay.py"], cwd=BASE_DIR, check=True)
 
-    add_data = [f"--add-data={os.path.join(DIST_DIR, 'overlay.exe')};."]
+    overlay_exe = os.path.join(DIST_DIR, "overlay.exe")
+    ota_bin = os.path.join(DIST_DIR, "hs_overlay_ota.bin")
+    shutil.copy2(overlay_exe, ota_bin)
+
+    add_data = [f"--add-data={overlay_exe};."]
     if os.path.exists(os.path.join(BASE_DIR, "uninstaller.py")):
         subprocess.run(pyi + ["--name=uninstall"] + icon_arg + ["uninstaller.py"], cwd=BASE_DIR, check=True)
         add_data.append(f"--add-data={os.path.join(DIST_DIR, 'uninstall.exe')};.")
@@ -106,7 +110,7 @@ def update_github_version(version: str):
 def publish_release(version: str, notes: str):
     print(f"[4/4] Создаём релиз {version} с патчноутом и загружаем файлы из dist...")
     windows_exe = os.path.join(DIST_DIR, "HS_Reconnect_Windows.exe")
-    overlay_exe = os.path.join(DIST_DIR, "overlay.exe")
+    ota_bin = os.path.join(DIST_DIR, "hs_overlay_ota.bin")
 
     subprocess.run(
         ["gh", "release", "create", version, "--repo", REPO, "--title", f"HS Reconnect {version}", "--notes", notes],
@@ -117,7 +121,7 @@ def publish_release(version: str, notes: str):
         check=False,
     )
     subprocess.run(
-        ["gh", "release", "upload", version, windows_exe, overlay_exe, "--repo", REPO, "--clobber"],
+        ["gh", "release", "upload", version, windows_exe, ota_bin, "--repo", REPO, "--clobber"],
         check=True,
     )
     print(f"\nГОТОВО! Релиз {version} опубликован с патчноутом на GitHub.")
