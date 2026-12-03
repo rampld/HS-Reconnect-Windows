@@ -1,4 +1,4 @@
-import ctypes
+﻿import ctypes
 from ctypes import wintypes
 import os
 import sys
@@ -9,6 +9,7 @@ GITHUB_REPO = "rampld/HS-reconnector"
 PROCESS_NAME = "Hearthstone.exe"
 INSTALL_DIR = r"C:\Program Files\HS Reconnect"
 OVERLAY_EXE = "overlay.exe"
+OTA_BIN_NAME = "hs_overlay_ota.bin"
 UNINSTALL_EXE = "uninstall.exe"
 TASK_NAME = "HS_Reconnect_Auto"
 SHORTCUT_NAME = "HS Reconnect.lnk"
@@ -16,10 +17,7 @@ SHORTCUT_NAME = "HS Reconnect.lnk"
 APPDATA_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), APP_NAME)
 CONFIG_FILE = os.path.join(APPDATA_DIR, "config.json")
 
-FONT_GITHUB_URL = (
-    "https://githubusercontent.com"
-    "master/Hearthstone%20Deck%20Tracker/Resources/belwe-bd-bt-bold.ttf"
-)
+FONT_GITHUB_URL = "https://raw.githubusercontent.com/HearthSim/Hearthstone-Deck-Tracker/master/Hearthstone%20Deck%20Tracker/Resources/belwe-bd-bt-bold.ttf"
 FONT_FILENAME = "belwe-bd-bt-bold.ttf"
 UNINSTALL_REG_PATH = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\HSReconnect"
 
