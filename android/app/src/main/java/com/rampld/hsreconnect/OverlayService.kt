@@ -162,6 +162,9 @@ class OverlayService : Service() {
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.TOP or Gravity.START
+                if (Build.VERSION.SDK_INT >= 28) {
+                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
                 if (prefs.contains("x") && prefs.contains("y")) {
                     x = prefs.getInt("x", 100)
                     y = prefs.getInt("y", 100)
@@ -255,6 +258,9 @@ class OverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
+            if (Build.VERSION.SDK_INT >= 28) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
             if (prefs.contains("dot_x") && prefs.contains("dot_y")) {
                 x = prefs.getInt("dot_x", (88 * density).toInt())
                 y = prefs.getInt("dot_y", (screenH - 48 * density).toInt())
@@ -414,14 +420,21 @@ class OverlayService : Service() {
     private fun isHearthstoneInForeground(): Boolean {
         val usm = getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return true
         val now = System.currentTimeMillis()
-        val events = usm.queryEvents(now - 86_400_000L, now)
+        val events = usm.queryEvents(now - 3_600_000L, now)
         val event = UsageEvents.Event()
+        val ignorePkgs = setOf("com.xiaomi.joyose", "com.miui.securitycenter", "com.android.systemui")
         var foundAny = false
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
-            if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) { lastForegroundPkg = event.packageName ?: ""; foundAny = true }
+            if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) {
+                val pkg = event.packageName ?: ""
+                if (pkg.isNotEmpty() && pkg !in ignorePkgs) {
+                    lastForegroundPkg = pkg
+                    foundAny = true
+                }
+            }
         }
-        if (!foundAny) { lastForegroundPkg = ""; return true }
+        if (!foundAny && lastForegroundPkg.isEmpty()) return true
         return lastForegroundPkg == HS_PKG
     }
 
@@ -473,8 +486,9 @@ class OverlayService : Service() {
             }
             val inForeground = isHearthstoneInForeground()
             val hsActive = ReconnectVpnService.isHsTrafficActive()
+            val gameVisible = inForeground || hsActive
             val now = System.currentTimeMillis()
-            if (hsActive || inForeground) {
+            if (gameVisible) {
                 hasSeenHsInSession = true; lastHsSeenTime = now
             } else if (enabled && vpnOk) {
                 val idleTimeout = if (hasSeenHsInSession) 60_000L else 180_000L
@@ -484,19 +498,19 @@ class OverlayService : Service() {
                     stopSelf(); return
                 }
             }
-            if (inForeground && enabled && !vpnOk) {
+            if (gameVisible && enabled && !vpnOk) {
                 if (vpnDotView.visibility != View.VISIBLE) { clampDotToScreen(); safeUpdateLayout(vpnDotView, vpnDotParams); vpnDotView.visibility = View.VISIBLE }
                 if (rootView.visibility == View.VISIBLE) rootView.visibility = View.GONE
                 handler.postDelayed(this, 250); return
             }
-            if (inForeground && vpnOk) {
+            if (gameVisible && vpnOk) {
                 if (menuLoadedTime == 0L) menuLoadedTime = System.currentTimeMillis()
-                if (System.currentTimeMillis() - menuLoadedTime >= 2500L) {
+                if (System.currentTimeMillis() - menuLoadedTime >= 2000L) {
                     if (rootView.visibility != View.VISIBLE) { clampToScreen(); safeUpdateLayout(rootView, params); rootView.visibility = View.VISIBLE }
                     if (vpnDotView.visibility != View.VISIBLE) { clampDotToScreen(); safeUpdateLayout(vpnDotView, vpnDotParams); vpnDotView.visibility = View.VISIBLE }
                 }
             } else {
-                if (!inForeground) menuLoadedTime = 0L
+                if (!gameVisible) menuLoadedTime = 0L
                 if (rootView.visibility == View.VISIBLE) rootView.visibility = View.GONE
                 if (vpnDotView.visibility == View.VISIBLE) vpnDotView.visibility = View.GONE
             }
