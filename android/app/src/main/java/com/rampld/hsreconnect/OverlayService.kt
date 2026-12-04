@@ -569,7 +569,7 @@ class OverlayService : Service() {
             .addAction(Notification.Action.Builder(null, if (isRu) "Перезагрузка" else "Restart", restartIntent).build())
             .addAction(Notification.Action.Builder(null, if (isRu) "Выключить" else "Turn Off", stopIntent).build())
             .build()
-        if (Build.VERSION.SDK_INT >= 34) startForeground(1, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else startForeground(1, notif)
+        if (Build.VERSION.SDK_INT >= 34) startForeground(1, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(1, notif)
     }
 
     private fun safeUpdateLayout(view: View, lp: WindowManager.LayoutParams) {
