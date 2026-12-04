@@ -473,12 +473,11 @@ class OverlayService : Service() {
             }
             val inForeground = isHearthstoneInForeground()
             val hsActive = ReconnectVpnService.isHsTrafficActive()
-            val menuReady = ReconnectVpnService.isMenuReady
             val now = System.currentTimeMillis()
-            if (hsActive || (inForeground && menuReady)) {
+            if (hsActive || inForeground) {
                 hasSeenHsInSession = true; lastHsSeenTime = now
             } else if (enabled && vpnOk) {
-                val idleTimeout = if (hasSeenHsInSession) 45_000L else 180_000L
+                val idleTimeout = if (hasSeenHsInSession) 60_000L else 180_000L
                 if (now - lastHsSeenTime > idleTimeout) {
                     getSharedPreferences("hs_ov", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
                     try { startService(Intent(this@OverlayService, ReconnectVpnService::class.java).setAction("STOP")) } catch (_: Exception) {}
@@ -490,9 +489,9 @@ class OverlayService : Service() {
                 if (rootView.visibility == View.VISIBLE) rootView.visibility = View.GONE
                 handler.postDelayed(this, 250); return
             }
-            if (inForeground && hsActive && menuReady && vpnOk) {
+            if (inForeground && vpnOk) {
                 if (menuLoadedTime == 0L) menuLoadedTime = System.currentTimeMillis()
-                if (System.currentTimeMillis() - menuLoadedTime >= 3000L) {
+                if (System.currentTimeMillis() - menuLoadedTime >= 2500L) {
                     if (rootView.visibility != View.VISIBLE) { clampToScreen(); safeUpdateLayout(rootView, params); rootView.visibility = View.VISIBLE }
                     if (vpnDotView.visibility != View.VISIBLE) { clampDotToScreen(); safeUpdateLayout(vpnDotView, vpnDotParams); vpnDotView.visibility = View.VISIBLE }
                 }
