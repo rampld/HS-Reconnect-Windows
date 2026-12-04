@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Read Version
+      - name: Read Version and Fix Manifest XMLNS
         id: ver
         run: |
           VER=$(tr -d ' \r\n' < VERSION)
@@ -25,6 +25,13 @@ jobs:
           sed -i "s/versionName = \".*\"/versionName = \"$VER\"/" android/app/build.gradle.kts
           VCODE=$((10000 + ${{ github.run_number }}))
           sed -i "s/versionCode = [0-9]*/versionCode = $VCODE/" android/app/build.gradle.kts
+          python3 -c '
+          p = "android/app/src/main/AndroidManifest.xml"
+          s = open(p, encoding="utf-8").read()
+          s = s.replace("xmlns:android=\"http://android.com\"", "xmlns:android=\"http://android.com\"")
+          s = s.replace("xmlns:tools=\"http://android.com\"", "xmlns:tools=\"http://android.com\"")
+          open(p, "w", encoding="utf-8").write(s)
+          '
 
       - uses: actions/setup-java@v4
         with:
@@ -41,7 +48,7 @@ jobs:
           if [ ! -f release.jks ]; then
             keytool -genkeypair -v -keystore release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias hskey -storepass hsreconnect123 -keypass hsreconnect123 -dname "CN=HSReconnect,O=Rampld,C=RU"
             git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@://github.com"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
             git add release.jks
             git commit -m "Save permanent release.jks [skip ci]"
             git push
