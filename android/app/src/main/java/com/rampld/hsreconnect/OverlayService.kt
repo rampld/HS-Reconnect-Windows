@@ -76,7 +76,6 @@ class OverlayService : Service() {
         get() = Locale.getDefault().language.lowercase() in listOf("ru", "uk", "be", "kk")
 
     override fun onBind(intent: Intent?): IBinder? = null
-
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForegroundNotif()
         when (intent?.action) {
@@ -98,14 +97,13 @@ class OverlayService : Service() {
             }
             "STOP_ALL" -> {
                 getSharedPreferences("hs_ov", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
-                try {
-                    startService(Intent(this, ReconnectVpnService::class.java).setAction("STOP"))
-                } catch (_: Exception) {}
+                try { startService(Intent(this, ReconnectVpnService::class.java).setAction("STOP")) } catch (_: Exception) {}
                 stopSelf()
             }
         }
         return START_NOT_STICKY
     }
+
     override fun onCreate() {
         super.onCreate()
         startForegroundNotif()
@@ -115,7 +113,6 @@ class OverlayService : Service() {
 
         try {
             wm = getSystemService(WINDOW_SERVICE) as WindowManager
-
             val prefs = getSharedPreferences("hs_ov", MODE_PRIVATE)
             isLocked = prefs.getBoolean("locked", false)
             scaleFactor = prefs.getFloat("scale", 1.0f)
@@ -146,7 +143,6 @@ class OverlayService : Service() {
             }
 
             val sep = View(this).apply { setBackgroundColor(Color.parseColor("#181818")) }
-
             rootView.addView(btnText)
             rootView.addView(sep, LinearLayout.LayoutParams(4, LinearLayout.LayoutParams.MATCH_PARENT))
             rootView.addView(lockBtn)
@@ -194,7 +190,6 @@ class OverlayService : Service() {
             stopSelf()
         }
     }
-
     private fun setupMainTouch() {
         scaleDetector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScale(detector: ScaleGestureDetector): Boolean {
@@ -243,6 +238,7 @@ class OverlayService : Service() {
             getSharedPreferences("hs_ov", MODE_PRIVATE).edit().putBoolean("locked", isLocked).apply()
         }
     }
+
     private fun setupVpnDot(overlayType: Int, prefs: android.content.SharedPreferences) {
         val dm = resources.displayMetrics
         val density = dm.density.takeIf { it > 0f } ?: 2.5f
@@ -293,7 +289,6 @@ class OverlayService : Service() {
 
         wm.addView(vpnDotView, vpnDotParams)
     }
-
     private fun updateVpnDotColor(isGreen: Boolean) {
         if (lastDotGreen == isGreen) return
         lastDotGreen = isGreen
@@ -460,7 +455,6 @@ class OverlayService : Service() {
             handler.postDelayed(this, if (glowOn) 65L else 400L)
         }
     }
-
     private val visibilityCheckRunnable = object : Runnable {
         override fun run() {
             if (isPaused) {
@@ -511,37 +505,6 @@ class OverlayService : Service() {
         }
     }
 
-    private fun triggerReconnect() {
-        isBusy = true; btnText.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
-        btnText.text = "RESETTING..."; btnText.setTextColor(Color.WHITE); btnText.setBackgroundColor(Color.parseColor("#C95B00"))
-        startService(Intent(this, ReconnectVpnService::class.java).setAction("RESET"))
-        handler.postDelayed({
-            btnText.text = "DONE!"; btnText.setBackgroundColor(Color.parseColor("#1E7E34"))
-            handler.postDelayed({
-                btnText.text = "RECONNECT"; btnText.setTextColor(Color.parseColor("#F5E6C8")); btnText.setBackgroundColor(Color.parseColor("#2B2B2B")); isBusy = false
-            }, 900)
-        }, 500)
-    }
-
-    private fun showConcedeEasterEgg() {
-        isBusy = true; btnText.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
-        btnText.text = if (isRu) "лох :)" else "loser :)"; btnText.setTextColor(Color.WHITE); btnText.setBackgroundColor(Color.parseColor("#6F42C1"))
-        handler.postDelayed({
-            btnText.text = "RECONNECT"; btnText.setTextColor(Color.parseColor("#F5E6C8")); btnText.setBackgroundColor(Color.parseColor("#2B2B2B")); isBusy = false
-        }, 3000)
-    }
-
-    private val updateCheckRunnable = object : Runnable {
-        override fun run() { checkUpdatePushNotification(); handler.postDelayed(this, 6 * 60 * 60 * 1000L) }
-    }
-
-    private fun checkUpdatePushNotification() {
-        Thread {
-            try {
-                val localVer = packageManager.getPackageInfo(packageName, 0).versionName ?: return@Thread
-                val url = URL("https://github.com")
-                val conn = (url.openConnection() as HttpURLConnection).apply { instanceFollowRedirects = true; connectTimeout = 10000; readTimeout = 10000; setRequestProperty("User-Agent", "Mozilla/5.0") }
-                conn.responseCode; val finalUrl = conn.url.toString(); conn.disconnect()
     private fun triggerReconnect() {
         isBusy = true; btnText.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
         btnText.text = "RESETTING..."; btnText.setTextColor(Color.WHITE); btnText.setBackgroundColor(Color.parseColor("#C95B00"))
