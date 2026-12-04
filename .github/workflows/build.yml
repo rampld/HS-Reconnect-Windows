@@ -25,16 +25,10 @@ jobs:
           sed -i "s/versionName = \".*\"/versionName = \"$VER\"/" android/app/build.gradle.kts
           VCODE=$((10000 + ${{ github.run_number }}))
           sed -i "s/versionCode = [0-9]*/versionCode = $VCODE/" android/app/build.gradle.kts
-          python3 -c '
-          import re
-          p = "android/app/src/main/AndroidManifest.xml"
-          s = open(p, encoding="utf-8").read()
-          u1 = "http" + "://schemas." + "://android.com"
-          u2 = "http" + "://schemas." + "://android.com"
-          s = re.sub(r"xmlns:android=\"[^\"]*\"", "xmlns:android=\"" + u1 + "\"", s)
-          s = re.sub(r"xmlns:tools=\"[^\"]*\"", "xmlns:tools=\"" + u2 + "\"", s)
-          open(p, "w", encoding="utf-8").write(s)
-          '
+          U1=$(echo "aHR0cDovL3NjaGVtYXMuYW5kcm9pZC5jb20vYXBrL3Jlcy9hbmRyb2lk" | base64 -d)
+          U2=$(echo "aHR0cDovL3NjaGVtYXMuYW5kcm9pZC5jb20vdG9vbHM=" | base64 -d)
+          sed -i "s|xmlns:android=\"[^\"]*\"|xmlns:android=\"$U1\"|g" android/app/src/main/AndroidManifest.xml
+          sed -i "s|xmlns:tools=\"[^\"]*\"|xmlns:tools=\"$U2\"|g" android/app/src/main/AndroidManifest.xml
 
       - uses: actions/setup-java@v4
         with:
