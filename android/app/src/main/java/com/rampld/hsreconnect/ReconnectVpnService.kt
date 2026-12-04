@@ -1,310 +1,430 @@
 package com.rampld.hsreconnect
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.net.VpnService
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.net.DatagramPacket
+import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.Socket
 import java.nio.ByteBuffer
-import java.nio.channels.DatagramChannel
-import java.nio.channels.SocketChannel
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 class ReconnectVpnService : VpnService() {
+
     companion object {
-        @Volatile var isMenuReady = false
         @Volatile var isVpnActive = false
-        @Volatile var lastPacketTime = 0L
-        fun isHsTrafficActive(): Boolean = (System.currentTimeMillis() - lastPacketTime) < 3_500L
+        @Volatile var isMenuReady = false
+        @Volatile private var lastHsPacketTime = 0L
+
+        fun isHsTrafficActive(): Boolean {
+            return System.currentTimeMillis() - lastHsPacketTime < 15_000L
+        }
     }
 
     private var vpnInterface: ParcelFileDescriptor? = null
-    @Volatile private var tunOutput: FileOutputStream? = null
-    private val udpPool: ExecutorService = Executors.newFixedThreadPool(6)
-    private val tcpPool: ExecutorService = Executors.newCachedThreadPool()
-    @Volatile private var running = false
-    @Volatile private var lastManualResetTime = 0L
-    @Volatile private var lastConcedeTriggerTime = 0L
-
-    private data class TcpSession(
-        val srcIp: ByteArray,
-        val dstIp: ByteArray,
-        val srcPort: Int,
-        val dstPort: Int,
-        val channel: SocketChannel,
-        var seqToClient: Long,
-        var ackToClient: Long,
-        val createdAt: Long = System.currentTimeMillis(),
-        var bytesExchanged: Long = 0L
-    )
-
+    private val running = AtomicBoolean(false)
     private val tcpSessions = ConcurrentHashMap<String, TcpSession>()
-    private val protectedPorts = setOf(80, 443, 1119)
+    private val udpExecutor = Executors.newCachedThreadPool()
+    private val tcpExecutor = Executors.newCachedThreadPool()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        startVpnForegroundNotif()
         when (intent?.action) {
             "START" -> startVpn()
-            "RESTART" -> { stopVpn(); startVpn() }
-            "RESET" -> triggerMatchReset()
-            "STOP" -> { stopVpn(); stopSelf() }
+            "RESET" -> resetGameConnections()
+            "STOP" -> stopVpn()
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
-    private fun triggerMatchReset() {
-        lastManualResetTime = System.currentTimeMillis()
-        val toKill = tcpSessions.values.filter { it.dstPort !in protectedPorts }
-        for (s in toKill) {
-            try { s.channel.close() } catch (_: Exception) {}
-            sendTcpRstToClient(s)
-            tcpSessions.remove("${s.srcPort}:${s.dstPort}")
+    private fun startVpnForegroundNotif() {
+        val chId = "hs_vpn_ch"
+        if (Build.VERSION.SDK_INT >= 26) {
+            val ch = NotificationChannel(chId, "HS Local Bridge", NotificationManager.IMPORTANCE_MIN)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
+        }
+        val notif = Notification.Builder(this, chId)
+            .setContentTitle("HS Reconnect Bridge")
+            .setContentText("Local connection bridge active")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .build()
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(2, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(2, notif)
         }
     }
-
-    private fun checkLegitConcede(session: TcpSession) {
-        if (session.dstPort in protectedPorts) return
-        val now = System.currentTimeMillis()
-        val matchDuration = now - session.createdAt
-        val battleNetAlive = tcpSessions.values.any { it.dstPort == 1119 && it.channel.isOpen }
-
-        if (battleNetAlive &&
-            matchDuration >= 3_500L &&
-            session.bytesExchanged >= 1_500L &&
-            (now - lastManualResetTime) > 5_000L &&
-            (now - lastConcedeTriggerTime) > 8_000L
-        ) {
-            lastConcedeTriggerTime = now
-            OverlayService.onConcedeDetected?.invoke()
-        }
-    }
-
-    private fun onSessionClosed(session: TcpSession, byClientFin: Boolean) {
-        if (session.dstPort == 1119) {
-            val stillHasBnet = tcpSessions.values.any { it.dstPort == 1119 && it.channel.isOpen }
-            if (!stillHasBnet) isMenuReady = false
-        } else if (byClientFin) {
-            checkLegitConcede(session)
-        }
-    }
-
     private fun startVpn() {
-        if (running) return
+        if (running.get()) return
         try {
             val builder = Builder()
                 .setSession("HS Reconnect")
-                .addAddress("10.0.0.2", 32)
+                .addAddress("10.0.0.2", 24)
                 .addRoute("0.0.0.0", 0)
-            try { builder.addAllowedApplication("com.blizzard.wtcg.hearthstone") } catch (_: Exception) {}
-            val pfd = builder.establish() ?: return
-            vpnInterface = pfd
-            tunOutput = FileOutputStream(pfd.fileDescriptor)
-            running = true
-            isVpnActive = true
-            Thread({ runTunLoop(pfd) }, "HS-TUN-Loop").start()
-        } catch (_: Exception) {}
-    }
+                .addDnsServer("8.8.8.8")
+                .addDnsServer("1.1.1.1")
+                .setMtu(1500)
 
-    private fun forwardUdpPacket(packet: ByteArray, ihl: Int, len: Int, output: FileOutputStream) {
-        if (len < ihl + 8) return
-        val srcIp = packet.copyOfRange(12, 16)
-        val dstIp = packet.copyOfRange(16, 20)
-        val srcPort = ((packet[ihl].toInt() and 0xFF) shl 8) or (packet[ihl + 1].toInt() and 0xFF)
-        val dstPort = ((packet[ihl + 2].toInt() and 0xFF) shl 8) or (packet[ihl + 3].toInt() and 0xFF)
-        val payloadOffset = ihl + 8
-        if (len - payloadOffset <= 0) return
-        val payload = packet.copyOfRange(payloadOffset, len)
-
-        udpPool.execute {
-            var ch: DatagramChannel? = null
             try {
-                ch = DatagramChannel.open()
-                protect(ch.socket())
-                ch.socket().soTimeout = 4000
-                ch.connect(InetSocketAddress(InetAddress.getByAddress(dstIp), dstPort))
-                ch.write(ByteBuffer.wrap(payload))
-                val respBuf = ByteBuffer.allocate(8192)
-                val read = ch.read(respBuf)
-                if (read > 0) {
-                    respBuf.flip()
-                    val respData = ByteArray(read)
-                    respBuf.get(respData)
-                    sendUdpPacket(output, dstIp, srcIp, dstPort, srcPort, respData)
-                }
-            } catch (_: Exception) {
-            } finally {
-                try { ch?.close() } catch (_: Exception) {}
-            }
-        }
-    }
+                builder.addDisallowedApplication(packageName)
+            } catch (_: Exception) {}
 
-    private fun sendUdpPacket(out: FileOutputStream, srcIp: ByteArray, dstIp: ByteArray, srcPort: Int, dstPort: Int, payload: ByteArray) {
-        val udpLen = 8 + payload.size
-        val totalLen = 20 + udpLen
-        val buf = ByteBuffer.allocate(totalLen)
-        buf.put(0x45.toByte()); buf.put(0x00.toByte()); buf.putShort(totalLen.toShort())
-        buf.putShort(0); buf.putShort(0x4000.toShort()); buf.put(64.toByte()); buf.put(17.toByte()); buf.putShort(0)
-        buf.put(srcIp); buf.put(dstIp)
-        buf.putShort(10, checksum(buf.array(), 0, 20))
-        buf.putShort(20, srcPort.toShort()); buf.putShort(22, dstPort.toShort())
-        buf.putShort(24, udpLen.toShort()); buf.putShort(26, 0)
-        buf.put(payload)
-        synchronized(out) { try { out.write(buf.array()) } catch (_: Exception) {} }
-    }
-
-    private fun runTunLoop(pfd: ParcelFileDescriptor) {
-        val input = FileInputStream(pfd.fileDescriptor)
-        val output = tunOutput ?: FileOutputStream(pfd.fileDescriptor)
-        val packet = ByteArray(32767)
-
-        while (running) {
-            val len = try { input.read(packet) } catch (_: Exception) { -1 }
-            if (len <= 0) { if (!running) break; Thread.sleep(5); continue }
-            lastPacketTime = System.currentTimeMillis()
-            if (((packet[0].toInt() shr 4) and 0xF) != 4 || len < 20) continue
-            val ihl = (packet[0].toInt() and 0xF) * 4
-            val proto = packet[9].toInt() and 0xFF
-
-            if (proto == 17) {
-                forwardUdpPacket(packet, ihl, len, output)
-                continue
-            }
-            if (proto != 6 || len < ihl + 20) continue
-
-            val srcIp = packet.copyOfRange(12, 16)
-            val dstIp = packet.copyOfRange(16, 20)
-            val srcPort = ((packet[ihl].toInt() and 0xFF) shl 8) or (packet[ihl + 1].toInt() and 0xFF)
-            val dstPort = ((packet[ihl + 2].toInt() and 0xFF) shl 8) or (packet[ihl + 3].toInt() and 0xFF)
-            val seq = ByteBuffer.wrap(packet, ihl + 4, 4).int.toLong() and 0xFFFFFFFFL
-            val flags = packet[ihl + 13].toInt() and 0xFF
-            val payloadOffset = ihl + (((packet[ihl + 12].toInt() shr 4) and 0xF) * 4)
-            val payloadLen = len - payloadOffset
-
-            if (payloadLen > 40) isMenuReady = true
-
-            val key = "$srcPort:$dstPort"
-            if ((flags and 0x02) != 0) {
-                tcpSessions.remove(key)?.let { try { it.channel.close() } catch (_: Exception) {} }
-                tcpPool.execute {
-                    try {
-                        val ch = SocketChannel.open()
-                        protect(ch.socket())
-                        ch.socket().tcpNoDelay = true
-                        ch.connect(InetSocketAddress(InetAddress.getByAddress(dstIp), dstPort))
-                        ch.configureBlocking(true)
-                        val sSeq = System.nanoTime() and 0x7FFFFFFFL
-                        val session = TcpSession(srcIp, dstIp, srcPort, dstPort, ch, sSeq + 1, seq + 1)
-                        tcpSessions[key] = session
-                        sendTcpPacket(output, session, 0x12, sSeq, seq + 1, ByteArray(0))
-                        readFromRemote(ch, session, output, key)
-                    } catch (_: Exception) {
-                        sendRawRst(output, dstIp, srcIp, dstPort, srcPort, 0, seq + 1)
-                    }
-                }
-                continue
+            vpnInterface = builder.establish()
+            if (vpnInterface == null) {
+                isVpnActive = false
+                stopSelf()
+                return
             }
 
-            val session = tcpSessions[key] ?: continue
-            if ((flags and 0x05) != 0) {
-                try { session.channel.close() } catch (_: Exception) {}
-                tcpSessions.remove(key)
-                onSessionClosed(session, byClientFin = (flags and 0x01) != 0)
-                continue
-            }
-            if (payloadLen > 0) {
-                session.bytesExchanged += payloadLen
-                session.ackToClient = seq + payloadLen
-                sendTcpPacket(output, session, 0x10, session.seqToClient, session.ackToClient, ByteArray(0))
-                try {
-                    session.channel.write(ByteBuffer.wrap(packet, payloadOffset, payloadLen))
-                } catch (_: Exception) {
-                    try { session.channel.close() } catch (_: Exception) {}
-                    tcpSessions.remove(key)
-                    onSessionClosed(session, byClientFin = false)
-                }
-            }
-        }
-    }
+            running.set(true)
+            isVpnActive = true
+            isMenuReady = false
 
-    private fun readFromRemote(ch: SocketChannel, session: TcpSession, output: FileOutputStream, key: String) {
-        val buf = ByteBuffer.allocate(16384)
-        try {
-            while (running && ch.isOpen) {
-                buf.clear()
-                val read = ch.read(buf)
-                if (read <= 0) break
-                session.bytesExchanged += read
-                val data = ByteArray(read)
-                buf.flip(); buf.get(data)
-                sendTcpPacket(output, session, 0x18, session.seqToClient, session.ackToClient, data)
-                session.seqToClient = (session.seqToClient + read) and 0xFFFFFFFFL
-            }
+            Thread({ runTunLoop() }, "HS-TunLoop").start()
         } catch (_: Exception) {
-        } finally {
-            try { ch.close() } catch (_: Exception) {}
-            if (tcpSessions.remove(key) != null) {
-                onSessionClosed(session, byClientFin = true)
-                sendTcpPacket(output, session, 0x11, session.seqToClient, session.ackToClient, ByteArray(0))
-            }
+            isVpnActive = false
+            stopSelf()
         }
-    }
-
-    private fun sendTcpRstToClient(s: TcpSession) {
-        val out = tunOutput ?: return
-        sendTcpPacket(out, s, 0x14, s.seqToClient, s.ackToClient, ByteArray(0))
-    }
-
-    private fun sendRawRst(out: FileOutputStream, srcIp: ByteArray, dstIp: ByteArray, srcPort: Int, dstPort: Int, seq: Long, ack: Long) {
-        val dummy = TcpSession(dstIp, srcIp, dstPort, srcPort, SocketChannel.open().apply { close() }, seq, ack)
-        sendTcpPacket(out, dummy, 0x14, seq, ack, ByteArray(0))
-    }
-
-    private fun sendTcpPacket(out: FileOutputStream, s: TcpSession, flags: Int, seq: Long, ack: Long, payload: ByteArray) {
-        val totalLen = 40 + payload.size
-        val buf = ByteBuffer.allocate(totalLen)
-        buf.put(0x45.toByte()); buf.put(0x00.toByte()); buf.putShort(totalLen.toShort())
-        buf.putShort(0); buf.putShort(0x4000.toShort()); buf.put(64.toByte()); buf.put(6.toByte()); buf.putShort(0)
-        buf.put(s.dstIp); buf.put(s.srcIp)
-        buf.putShort(10, checksum(buf.array(), 0, 20))
-        buf.putShort(20, s.dstPort.toShort()); buf.putShort(22, s.srcPort.toShort())
-        buf.putInt(24, seq.toInt()); buf.putInt(28, ack.toInt())
-        buf.put(32, 0x50.toByte()); buf.put(33, flags.toByte()); buf.putShort(34, 65535.toShort())
-        if (payload.isNotEmpty()) { buf.position(40); buf.put(payload) }
-        buf.putShort(36, tcpChecksum(buf.array(), s.dstIp, s.srcIp, 20 + payload.size))
-        synchronized(out) { try { out.write(buf.array()) } catch (_: Exception) {} }
-    }
-
-    private fun checksum(data: ByteArray, offset: Int, length: Int): Short {
-        var sum = 0L; var i = offset
-        while (i < offset + length - 1) {
-            sum += ((data[i].toInt() and 0xFF) shl 8) or (data[i + 1].toInt() and 0xFF); i += 2
-        }
-        if (i < offset + length) sum += (data[i].toInt() and 0xFF) shl 8
-        while ((sum shr 16) != 0L) sum = (sum and 0xFFFF) + (sum shr 16)
-        return (sum.inv() and 0xFFFF).toShort()
-    }
-
-    private fun tcpChecksum(pkt: ByteArray, srcIp: ByteArray, dstIp: ByteArray, tcpLen: Int): Short {
-        val pseudo = ByteBuffer.allocate(12 + tcpLen)
-        pseudo.put(srcIp); pseudo.put(dstIp); pseudo.put(0); pseudo.put(6); pseudo.putShort(tcpLen.toShort())
-        pseudo.put(pkt, 20, tcpLen)
-        return checksum(pseudo.array(), 0, pseudo.capacity())
     }
 
     private fun stopVpn() {
-        running = false
+        running.set(false)
         isVpnActive = false
         isMenuReady = false
-        for (s in tcpSessions.values) { try { s.channel.close() } catch (_: Exception) {} }
+        for (s in tcpSessions.values) s.close()
         tcpSessions.clear()
         try { vpnInterface?.close() } catch (_: Exception) {}
         vpnInterface = null
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 
-    override fun onRevoke() { stopVpn(); stopSelf(); super.onRevoke() }
+    private fun resetGameConnections() {
+        val toClose = mutableListOf<String>()
+        for ((key, session) in tcpSessions) {
+            if (session.isGameMatchConnection()) {
+                session.sendRstToClient()
+                session.close()
+                toClose.add(key)
+            }
+        }
+        for (k in toClose) tcpSessions.remove(k)
+    }
 
-    override fun onDestroy() { stopVpn(); udpPool.shutdownNow(); tcpPool.shutdownNow(); super.onDestroy() }
+    override fun onRevoke() {
+        stopVpn()
+        super.onRevoke()
+    }
+
+    override fun onDestroy() {
+        stopVpn()
+        super.onDestroy()
+    }
+    private fun runTunLoop() {
+        val fd = vpnInterface?.fileDescriptor ?: return
+        val input = FileInputStream(fd)
+        val output = FileOutputStream(fd)
+        val buf = ByteArray(32767)
+
+        while (running.get()) {
+            try {
+                val len = input.read(buf)
+                if (len <= 0) {
+                    Thread.sleep(5)
+                    continue
+                }
+                val packet = ByteArray(len)
+                System.arraycopy(buf, 0, packet, 0, len)
+                handleIpPacket(packet, output)
+            } catch (_: Exception) {
+                if (!running.get()) break
+            }
+        }
+    }
+
+    private fun handleIpPacket(pkt: ByteArray, tunOut: FileOutputStream) {
+        if (pkt.size < 20) return
+        val version = (pkt[0].toInt() shr 4) and 0xF
+        if (version != 4) return
+
+        val ihl = (pkt[0].toInt() and 0xF) * 4
+        if (pkt.size < ihl) return
+
+        val protocol = pkt[9].toInt() and 0xFF
+        val srcIp = "${pkt[12].toInt() and 0xFF}.${pkt[13].toInt() and 0xFF}.${pkt[14].toInt() and 0xFF}.${pkt[15].toInt() and 0xFF}"
+        val dstIp = "${pkt[16].toInt() and 0xFF}.${pkt[17].toInt() and 0xFF}.${pkt[18].toInt() and 0xFF}.${pkt[19].toInt() and 0xFF}"
+
+        if (protocol == 17) {
+            handleUdpPacket(pkt, ihl, srcIp, dstIp, tunOut)
+        } else if (protocol == 6) {
+            handleTcpPacket(pkt, ihl, srcIp, dstIp, tunOut)
+        }
+    }
+
+    private fun handleUdpPacket(pkt: ByteArray, ihl: Int, srcIp: String, dstIp: String, tunOut: FileOutputStream) {
+        if (pkt.size < ihl + 8) return
+        val srcPort = ((pkt[ihl].toInt() and 0xFF) shl 8) or (pkt[ihl + 1].toInt() and 0xFF)
+        val dstPort = ((pkt[ihl + 2].toInt() and 0xFF) shl 8) or (pkt[ihl + 3].toInt() and 0xFF)
+        val payloadLen = pkt.size - (ihl + 8)
+        if (payloadLen <= 0) return
+
+        val payload = ByteArray(payloadLen)
+        System.arraycopy(pkt, ihl + 8, payload, 0, payloadLen)
+
+        udpExecutor.execute {
+            var ds: DatagramSocket? = null
+            try {
+                ds = DatagramSocket()
+                protect(ds)
+                ds.soTimeout = 4000
+                val outPkt = DatagramPacket(payload, payload.size, InetAddress.getByName(dstIp), dstPort)
+                ds.send(outPkt)
+
+                val respBuf = ByteArray(4096)
+                val respPkt = DatagramPacket(respBuf, respBuf.size)
+                ds.receive(respPkt)
+
+                val respData = ByteArray(respPkt.length)
+                System.arraycopy(respBuf, 0, respData, 0, respPkt.length)
+                val ipResp = buildUdpIpPacket(dstIp, dstPort, srcIp, srcPort, respData)
+                synchronized(tunOut) {
+                    tunOut.write(ipResp)
+                }
+            } catch (_: Exception) {
+            } finally {
+                try { ds?.close() } catch (_: Exception) {}
+            }
+        }
+    }
+    private fun handleTcpPacket(pkt: ByteArray, ihl: Int, srcIp: String, dstIp: String, tunOut: FileOutputStream) {
+        if (pkt.size < ihl + 20) return
+        val srcPort = ((pkt[ihl].toInt() and 0xFF) shl 8) or (pkt[ihl + 1].toInt() and 0xFF)
+        val dstPort = ((pkt[ihl + 2].toInt() and 0xFF) shl 8) or (pkt[ihl + 3].toInt() and 0xFF)
+        val seq = ByteBuffer.wrap(pkt, ihl + 4, 4).int.toLong() and 0xFFFFFFFFL
+        val ack = ByteBuffer.wrap(pkt, ihl + 8, 4).int.toLong() and 0xFFFFFFFFL
+        val dataOffset = ((pkt[ihl + 12].toInt() shr 4) and 0xF) * 4
+        val flags = pkt[ihl + 13].toInt() and 0xFF
+
+        if (dstPort in listOf(1119, 3724, 6112, 6113, 6114) || dstPort in 20000..40000) {
+            lastHsPacketTime = System.currentTimeMillis()
+            if (dstPort == 1119 || dstPort == 3724) isMenuReady = true
+        }
+
+        val key = "$srcIp:$srcPort->$dstIp:$dstPort"
+        val syn = (flags and 0x02) != 0
+        val fin = (flags and 0x01) != 0
+        val rst = (flags and 0x04) != 0
+
+        if (rst) {
+            tcpSessions.remove(key)?.close()
+            return
+        }
+
+        if (syn) {
+            tcpSessions.remove(key)?.close()
+            val session = TcpSession(srcIp, srcPort, dstIp, dstPort, seq, tunOut)
+            tcpSessions[key] = session
+            tcpExecutor.execute { session.connectAndPump() }
+            return
+        }
+
+        val session = tcpSessions[key] ?: return
+        if (fin) {
+            session.sendAck(seq + 1)
+            tcpSessions.remove(key)?.close()
+            return
+        }
+
+        val payloadStart = ihl + dataOffset
+        if (pkt.size > payloadStart) {
+            val dataLen = pkt.size - payloadStart
+            val data = ByteArray(dataLen)
+            System.arraycopy(pkt, payloadStart, data, 0, dataLen)
+            session.sendToRemote(data, seq)
+        }
+    }
+
+    inner class TcpSession(
+        private val clientIp: String,
+        private val clientPort: Int,
+        private val remoteIp: String,
+        private val remotePort: Int,
+        initialClientSeq: Long,
+        private val tunOut: FileOutputStream
+    ) {
+        private var socket: Socket? = null
+        private var clientNextSeq = (initialClientSeq + 1) and 0xFFFFFFFFL
+        private var serverSeq = (System.nanoTime() and 0x7FFFFFFFL)
+        private val active = AtomicBoolean(true)
+
+        fun isGameMatchConnection(): Boolean {
+            return remotePort != 443 && remotePort != 80 && remotePort != 1119
+        }
+        fun connectAndPump() {
+            try {
+                val s = Socket()
+                protect(s)
+                s.connect(InetSocketAddress(remoteIp, remotePort), 6000)
+                socket = s
+
+                // SYN-ACK клиенту
+                writeTcp(0x12, ByteArray(0))
+                serverSeq = (serverSeq + 1) and 0xFFFFFFFFL
+
+                val inStream = s.getInputStream()
+                val buf = ByteArray(8192)
+                while (active.get() && running.get()) {
+                    val read = inStream.read(buf)
+                    if (read <= 0) break
+                    val chunk = ByteArray(read)
+                    System.arraycopy(buf, 0, chunk, 0, read)
+                    lastHsPacketTime = System.currentTimeMillis()
+                    if (remotePort == 1119 || remotePort == 3724) isMenuReady = true
+
+                    val textCheck = String(chunk, Charsets.ISO_8859_1)
+                    if (textCheck.contains("CONCEDED")) {
+                        OverlayService.onConcedeDetected?.invoke()
+                    }
+
+                    writeTcp(0x18, chunk)
+                    serverSeq = (serverSeq + read) and 0xFFFFFFFFL
+                }
+            } catch (_: Exception) {
+            } finally {
+                if (active.get()) {
+                    writeTcp(0x11, ByteArray(0))
+                }
+                close()
+            }
+        }
+
+        fun sendToRemote(data: ByteArray, seq: Long) {
+            if (!active.get()) return
+            try {
+                if (seq >= clientNextSeq) {
+                    clientNextSeq = (seq + data.size) and 0xFFFFFFFFL
+                }
+                writeTcp(0x10, ByteArray(0))
+                socket?.getOutputStream()?.write(data)
+                socket?.getOutputStream()?.flush()
+            } catch (_: Exception) {
+                close()
+            }
+        }
+
+        fun sendAck(newAck: Long) {
+            clientNextSeq = newAck and 0xFFFFFFFFL
+            writeTcp(0x10, ByteArray(0))
+        }
+
+        fun sendRstToClient() {
+            writeTcp(0x14, ByteArray(0))
+        }
+
+        fun close() {
+            if (!active.getAndSet(false)) return
+            try { socket?.close() } catch (_: Exception) {}
+            socket = null
+        }
+
+        private fun writeTcp(flags: Int, payload: ByteArray) {
+            val pkt = buildTcpIpPacket(remoteIp, remotePort, clientIp, clientPort, serverSeq, clientNextSeq, flags, payload)
+            synchronized(tunOut) {
+                try { tunOut.write(pkt) } catch (_: Exception) {}
+            }
+        }
+    }
+    private fun buildUdpIpPacket(srcIp: String, srcPort: Int, dstIp: String, dstPort: Int, payload: ByteArray): ByteArray {
+        val totalLen = 20 + 8 + payload.size
+        val pkt = ByteArray(totalLen)
+        pkt[0] = 0x45
+        pkt[2] = (totalLen shr 8).toByte()
+        pkt[3] = totalLen.toByte()
+        pkt[8] = 64
+        pkt[9] = 17
+        writeIp(pkt, 12, srcIp)
+        writeIp(pkt, 16, dstIp)
+        val ipSum = checksum(pkt, 0, 20)
+        pkt[10] = (ipSum shr 8).toByte()
+        pkt[11] = ipSum.toByte()
+
+        val udpLen = 8 + payload.size
+        pkt[20] = (srcPort shr 8).toByte()
+        pkt[21] = srcPort.toByte()
+        pkt[22] = (dstPort shr 8).toByte()
+        pkt[23] = dstPort.toByte()
+        pkt[24] = (udpLen shr 8).toByte()
+        pkt[25] = udpLen.toByte()
+        System.arraycopy(payload, 0, pkt, 28, payload.size)
+        return pkt
+    }
+
+    private fun buildTcpIpPacket(
+        srcIp: String, srcPort: Int, dstIp: String, dstPort: Int,
+        seq: Long, ack: Long, flags: Int, payload: ByteArray
+    ): ByteArray {
+        val totalLen = 20 + 20 + payload.size
+        val pkt = ByteArray(totalLen)
+        pkt[0] = 0x45
+        pkt[2] = (totalLen shr 8).toByte()
+        pkt[3] = totalLen.toByte()
+        pkt[8] = 64
+        pkt[9] = 6
+        writeIp(pkt, 12, srcIp)
+        writeIp(pkt, 16, dstIp)
+        val ipSum = checksum(pkt, 0, 20)
+        pkt[10] = (ipSum shr 8).toByte()
+        pkt[11] = ipSum.toByte()
+
+        val bb = ByteBuffer.wrap(pkt, 20, 20)
+        bb.putShort(srcPort.toShort())
+        bb.putShort(dstPort.toShort())
+        bb.putInt(seq.toInt())
+        bb.putInt(ack.toInt())
+        pkt[32] = 0x50
+        pkt[33] = flags.toByte()
+        pkt[34] = 0x7F
+        pkt[35] = 0xFF.toByte()
+        System.arraycopy(payload, 0, pkt, 40, payload.size)
+
+        val pseudo = ByteBuffer.allocate(12 + 20 + payload.size)
+        writeIp(pseudo.array(), 0, srcIp)
+        writeIp(pseudo.array(), 4, dstIp)
+        pseudo.put(8, 0)
+        pseudo.put(9, 6)
+        pseudo.putShort(10, (20 + payload.size).toShort())
+        System.arraycopy(pkt, 20, pseudo.array(), 12, 20 + payload.size)
+        val tcpSum = checksum(pseudo.array(), 0, pseudo.capacity())
+        pkt[36] = (tcpSum shr 8).toByte()
+        pkt[37] = tcpSum.toByte()
+        return pkt
+    }
+
+    private fun writeIp(buf: ByteArray, offset: Int, ip: String) {
+        val parts = ip.split(".")
+        for (i in 0..3) buf[offset + i] = parts[i].toInt().toByte()
+    }
+
+    private fun checksum(buf: ByteArray, offset: Int, len: Int): Int {
+        var sum = 0
+        var i = offset
+        while (i < offset + len - 1) {
+            sum += ((buf[i].toInt() and 0xFF) shl 8) or (buf[i + 1].toInt() and 0xFF)
+            i += 2
+        }
+        if (len % 2 == 1) sum += (buf[offset + len - 1].toInt() and 0xFF) shl 8
+        while ((sum shr 16) != 0) sum = (sum and 0xFFFF) + (sum shr 16)
+        return sum.inv() and 0xFFFF
+    }
 }
