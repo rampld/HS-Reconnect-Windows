@@ -63,8 +63,10 @@ jobs:
         run: |
           VER="${{ steps.ver.outputs.version }}"
           APK="android/app/build/outputs/apk/release/HS_Reconnect_Android.apk"
+          mkdir -p win_asset
+          gh release download 1.0.29 -p "*.exe" -D win_asset || true
           if gh release view "$VER" >/dev/null 2>&1; then
-            gh release upload "$VER" "$APK" --clobber
+            gh release upload "$VER" "$APK" win_asset/*.exe --clobber
           else
-            gh release create "$VER" "$APK" --title "HS Reconnect $VER" --notes "Release $VER"
+            gh release create "$VER" "$APK" win_asset/*.exe --title "HS Reconnect $VER" --notes "Release $VER"
           fi
