@@ -1,4 +1,4 @@
-name: Build and Release
+﻿name: Build and Release
 on:
   push:
     paths:
@@ -57,10 +57,14 @@ jobs:
           gradle assembleRelease -x lintVitalRelease --no-daemon
           APKSIGNER=$(find $ANDROID_HOME/build-tools -name "apksigner" | sort -V | tail -n 1)
           $APKSIGNER sign --ks release.jks --ks-key-alias hskey --ks-pass pass:hsreconnect123 --key-pass pass:hsreconnect123 --out app/build/outputs/apk/release/HS_Reconnect_Android.apk app/build/outputs/apk/release/app-release-unsigned.apk
-
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.ver.outputs.version }}
-          name: HS Reconnect ${{ steps.ver.outputs.version }}
-          files: android/app/build/outputs/apk/release/HS_Reconnect_Android.apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER="${{ steps.ver.outputs.version }}"
+          APK="android/app/build/outputs/apk/release/HS_Reconnect_Android.apk"
+          if gh release view "$VER" >/dev/null 2>&1; then
+            gh release upload "$VER" "$APK" --clobber
+          else
+            gh release create "$VER" "$APK" --title "HS Reconnect $VER" --notes "Release $VER"
+          fi
