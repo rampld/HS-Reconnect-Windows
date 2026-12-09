@@ -1,8 +1,7 @@
-﻿name: Build and Release
+name: Build and Release
 on:
   push:
     paths:
-      - 'VERSION'
       - 'android/**'
       - '.github/workflows/build.yml'
   workflow_dispatch:
